@@ -176,3 +176,60 @@ final class WindowSwitcherCommandModifierIsolationTests: XCTestCase {
         XCTAssertEqual(isolation.handle(.commandUp), .passCurrent)
     }
 }
+
+final class WindowSwitcherRecentTargetPolicyTests: XCTestCase {
+    func testPrefersActiveWindowOverEarlierDormantOrDestroyedWindow() {
+        let selected = WindowSwitcherRecentTargetPolicy.selectCandidateKey(
+            recentKeys: ["term-destroyed", "term-minimized", "browser", "term-active"],
+            stateByKey: [
+                "term-destroyed": .destroyed,
+                "term-minimized": .dormant,
+                "browser": .active,
+                "term-active": .active
+            ],
+            matching: { $0.hasPrefix("term-") }
+        )
+
+        XCTAssertEqual(selected, "term-active")
+    }
+
+    func testFallsBackToMostRecentDormantWindowWhenNoActiveWindowMatches() {
+        let selected = WindowSwitcherRecentTargetPolicy.selectCandidateKey(
+            recentKeys: ["term-destroyed", "term-hidden", "term-minimized"],
+            stateByKey: [
+                "term-destroyed": .destroyed,
+                "term-hidden": .dormant,
+                "term-minimized": .dormant
+            ],
+            matching: { $0.hasPrefix("term-") }
+        )
+
+        XCTAssertEqual(selected, "term-hidden")
+    }
+
+    func testTreatsIndeterminateRecentWindowAsViable() {
+        let selected = WindowSwitcherRecentTargetPolicy.selectCandidateKey(
+            recentKeys: ["term-unknown", "term-active"],
+            stateByKey: [
+                "term-unknown": .indeterminate,
+                "term-active": .active
+            ],
+            matching: { $0.hasPrefix("term-") }
+        )
+
+        XCTAssertEqual(selected, "term-unknown")
+    }
+
+    func testReturnsNilWhenOnlyDestroyedWindowsMatch() {
+        let selected = WindowSwitcherRecentTargetPolicy.selectCandidateKey(
+            recentKeys: ["term-destroyed", "browser"],
+            stateByKey: [
+                "term-destroyed": .destroyed,
+                "browser": .active
+            ],
+            matching: { $0.hasPrefix("term-") }
+        )
+
+        XCTAssertNil(selected)
+    }
+}

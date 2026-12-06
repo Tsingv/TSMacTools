@@ -558,6 +558,10 @@ final class WindowSwitcherController {
         label: "TSMacTools.WindowSwitcherFocus",
         qos: .userInteractive
     )
+    private let focusRecordQueue = DispatchQueue(
+        label: "TSMacTools.WindowSwitcherFocusRecord",
+        qos: .userInitiated
+    )
     private var configuration: UserConfiguration
     private var retainedSelf: UnsafeMutableRawPointer?
     private var choices: [WindowChoice] = []
@@ -1809,26 +1813,57 @@ final class WindowSwitcherController {
         expectFocusedWindowChange(to: choice, generation: generation)
         scheduleAXObserverInstallation(for: choice)
 
+        let shouldUnminimize = choice.storedMinimized != false
+        let choiceKey = choice.key
+        if let targetApp = NSRunningApplication(processIdentifier: processIdentifier),
+           targetApp.isHidden {
+            _ = targetApp.unhide()
+        }
+
         focusQueue.async { [weak self] in
             guard focusOperationGate.isCurrent(generation) else {
                 return
             }
             let appElement = AXUIElementCreateApplication(processIdentifier)
-            let unminimizeResult = AXUIElementSetAttributeValue(
-                targetWindow.value,
-                kAXMinimizedAttribute as CFString,
-                kCFBooleanFalse
-            )
-            let initialAX = Self.applyFocus(to: targetWindow.value, appElement: appElement, raise: true)
+            let unminimizeResult: AXError
+            if shouldUnminimize {
+                unminimizeResult = AXUIElementSetAttributeValue(
+                    targetWindow.value,
+                    kAXMinimizedAttribute as CFString,
+                    kCFBooleanFalse
+                )
+            } else {
+                unminimizeResult = .success
+            }
+            let initialOutcome = Self.applyFocus(to: targetWindow.value, appElement: appElement, raise: true)
+            var activatedFallback = false
+            if !initialOutcome.appFrontmostSucceeded {
+                activatedFallback = NSRunningApplication(processIdentifier: processIdentifier)?
+                    .activate(options: []) ?? false
+                if activatedFallback, !initialOutcome.windowInvalid {
+                    _ = AXUIElementPerformAction(targetWindow.value, kAXRaiseAction as CFString)
+                }
+            }
             DispatchQueue.main.async { [weak self] in
                 guard let self,
                       self.focusGeneration == generation else {
                     return
                 }
-                if unminimizeResult == .success {
+                if shouldUnminimize && unminimizeResult == .success {
                     self.cgWindowInfoCache = nil
                 }
-                self.log("focus ax-only elapsed=\(self.elapsedMilliseconds(since: started)) unminimize=\(unminimizeResult.rawValue) ax=\(initialAX) frontmostNow=\(self.frontmostDescription())")
+                if initialOutcome.windowInvalid {
+                    self.removeStaleRecentWindow(key: choiceKey)
+                    if self.pendingFocusVerification?.generation == generation {
+                        self.pendingFocusVerification = nil
+                    }
+                    if !activatedFallback {
+                        _ = NSRunningApplication(processIdentifier: processIdentifier)?.activate(options: [])
+                    }
+                    self.log("focus pruned stale window elapsed=\(self.elapsedMilliseconds(since: started)) key=\(choiceKey) ax=\(initialOutcome.logSummary)")
+                    return
+                }
+                self.log("focus ax-only elapsed=\(self.elapsedMilliseconds(since: started)) unminimize=\(unminimizeResult.rawValue) activateFallback=\(activatedFallback) ax=\(initialOutcome.logSummary) frontmostNow=\(self.frontmostDescription())")
             }
         }
 
@@ -1877,45 +1912,57 @@ final class WindowSwitcherController {
                 self.log("focus \(source) skipped; stale generation=\(generation) current=\(self.focusGeneration) key=\(choiceKey)")
                 return
             }
+            let needsActivateFallback = source == "retry1"
+                && NSWorkspace.shared.frontmostApplication?.processIdentifier != processIdentifier
             self.focusQueue.async { [weak self] in
                 guard focusOperationGate.isCurrent(generation) else {
                     return
                 }
+                var activatedFallback = false
+                if needsActivateFallback {
+                    activatedFallback = NSRunningApplication(processIdentifier: processIdentifier)?
+                        .activate(options: []) ?? false
+                }
                 let appElement = AXUIElementCreateApplication(processIdentifier)
-                let retryAX = Self.applyFocus(to: targetWindow.value, appElement: appElement, raise: true)
+                let retryOutcome = Self.applyFocus(to: targetWindow.value, appElement: appElement, raise: true)
                 DispatchQueue.main.async { [weak self] in
                     guard let self,
                           self.focusGeneration == generation,
                           self.pendingFocusVerification?.generation == generation else {
                         return
                     }
+                    if retryOutcome.windowInvalid {
+                        self.removeStaleRecentWindow(key: choiceKey)
+                        self.pendingFocusVerification = nil
+                        self.log("focus \(source) pruned stale window key=\(choiceKey) ax=\(retryOutcome.logSummary)")
+                        return
+                    }
                     self.verifyFocusedWindowChangeIfNeeded(
                         processIdentifier: processIdentifier,
                         source: source
                     )
-                    self.log("focus \(source) ax=\(retryAX) frontmostAfter=\(self.frontmostDescription())")
+                    self.log("focus \(source) activateFallback=\(activatedFallback) ax=\(retryOutcome.logSummary) frontmostAfter=\(self.frontmostDescription())")
                     if recordFocusedWindow {
-                        self.recordFocusedWindow()
+                        self.scheduleBackgroundFocusRecord(expectedProcessIdentifier: processIdentifier)
                     }
                 }
             }
         }
     }
 
+    private struct AXFocusOutcome: Sendable {
+        let logSummary: String
+        let appFrontmostSucceeded: Bool
+        let windowInvalid: Bool
+    }
+
     private nonisolated static func applyFocus(
         to window: AXUIElement,
         appElement: AXUIElement,
         raise: Bool
-    ) -> String {
-        let systemWideElement = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(systemWideElement, Self.axMessagingTimeout)
+    ) -> AXFocusOutcome {
         AXUIElementSetMessagingTimeout(appElement, Self.axMessagingTimeout)
         AXUIElementSetMessagingTimeout(window, Self.axMessagingTimeout)
-        let systemFocusResult = AXUIElementSetAttributeValue(
-            systemWideElement,
-            kAXFocusedApplicationAttribute as CFString,
-            appElement
-        )
         let appFrontmostResult = AXUIElementSetAttributeValue(
             appElement,
             kAXFrontmostAttribute as CFString,
@@ -1926,7 +1973,15 @@ final class WindowSwitcherController {
         let windowFocusResult = AXUIElementSetAttributeValue(window, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         let appFocusResult = AXUIElementSetAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, window)
         let raiseAfter = raise ? AXUIElementPerformAction(window, kAXRaiseAction as CFString) : .success
-        return "systemFocusedApplication=\(systemFocusResult.rawValue) appFrontmost=\(appFrontmostResult.rawValue) raiseBefore=\(raiseBefore.rawValue) main=\(mainResult.rawValue) windowFocused=\(windowFocusResult.rawValue) appFocusedWindow=\(appFocusResult.rawValue) raiseAfter=\(raiseAfter.rawValue)"
+        let windowInvalid = raiseBefore == .invalidUIElement
+            && mainResult == .invalidUIElement
+            && windowFocusResult == .invalidUIElement
+            && raiseAfter == .invalidUIElement
+        return AXFocusOutcome(
+            logSummary: "appFrontmost=\(appFrontmostResult.rawValue) raiseBefore=\(raiseBefore.rawValue) main=\(mainResult.rawValue) windowFocused=\(windowFocusResult.rawValue) appFocusedWindow=\(appFocusResult.rawValue) raiseAfter=\(raiseAfter.rawValue)",
+            appFrontmostSucceeded: appFrontmostResult == .success,
+            windowInvalid: windowInvalid
+        )
     }
 
     @discardableResult
@@ -1939,29 +1994,160 @@ final class WindowSwitcherController {
         excluding excludedBundleIdentifier: String? = nil,
         recordCurrentFocus: Bool
     ) -> Bool {
-        if recordCurrentFocus {
-            recordFocusedWindow()
-        }
-        guard let candidate = recentKeys.compactMap({ self.recentChoices[$0] }).first(where: { choice in
+        focusRecentCandidate(recordCurrentFocus: recordCurrentFocus) { choice in
             if let excludedBundleIdentifier, choice.bundleIdentifier == excludedBundleIdentifier {
                 return false
             }
             return true
-        }) else {
-            return false
         }
-        remember(focus(candidate))
-        return true
     }
 
     @discardableResult
     func focusMostRecentWindow(matching bundleIdentifier: String) -> Bool {
-        recordFocusedWindow()
-        guard let candidate = recentKeys.compactMap({ self.recentChoices[$0] }).first(where: { $0.bundleIdentifier == bundleIdentifier }) else {
+        focusRecentCandidate(recordCurrentFocus: true) { choice in
+            choice.bundleIdentifier == bundleIdentifier
+        }
+    }
+
+    private func focusRecentCandidate(
+        recordCurrentFocus: Bool,
+        matching predicate: (WindowChoice) -> Bool
+    ) -> Bool {
+        pruneRecentWindows()
+        let outgoingPID = recordCurrentFocus ? outgoingFrontmostProcessIdentifier() : nil
+        if let outgoingPID {
+            promoteExistingRecentWindowIfNeeded(processIdentifier: outgoingPID)
+        }
+
+        let stateByKey = Dictionary(uniqueKeysWithValues: recentKeys.compactMap { key -> (String, WindowSwitcherWindowState)? in
+            guard let choice = recentChoices[key] else {
+                return nil
+            }
+            let state: WindowSwitcherWindowState
+            switch lifecycleState(for: choice) {
+            case .active:
+                state = .active
+            case .dormant:
+                state = .dormant
+            case .indeterminate:
+                state = .indeterminate
+            case .destroyed:
+                state = .destroyed
+            }
+            return (key, state)
+        })
+
+        let candidate: WindowChoice?
+        if let selectedKey = WindowSwitcherRecentTargetPolicy.selectCandidateKey(
+            recentKeys: recentKeys,
+            stateByKey: stateByKey,
+            matching: { key in
+                recentChoices[key].map(predicate) ?? false
+            }
+        ), let recentCandidate = recentChoices[selectedKey] {
+            candidate = recentCandidate
+        } else {
+            candidate = buildChoices(sameApplication: false, preferFreshWindowInfo: true)
+                .first(where: predicate)
+        }
+
+        guard let candidate else {
             return false
         }
+
         remember(focus(candidate))
+        if let outgoingPID, outgoingPID != candidate.processIdentifier {
+            recordOutgoingWindowInBackgroundIfNeeded(
+                processIdentifier: outgoingPID,
+                behindKey: candidate.key
+            )
+        }
         return true
+    }
+
+    private func outgoingFrontmostProcessIdentifier() -> pid_t? {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ownProcessIdentifier,
+              app.bundleIdentifier != Bundle.main.bundleIdentifier else {
+            return nil
+        }
+        return app.processIdentifier
+    }
+
+    private func promoteExistingRecentWindowIfNeeded(processIdentifier: pid_t) {
+        if let firstKey = recentKeys.first,
+           recentChoices[firstKey]?.processIdentifier == processIdentifier {
+            return
+        }
+        if let existingIndex = recentKeys.firstIndex(where: {
+            recentChoices[$0]?.processIdentifier == processIdentifier
+        }) {
+            let key = recentKeys.remove(at: existingIndex)
+            recentKeys.insert(key, at: 0)
+        }
+    }
+
+    private func recordOutgoingWindowInBackgroundIfNeeded(
+        processIdentifier: pid_t,
+        behindKey: String
+    ) {
+        let now = CFAbsoluteTimeGetCurrent()
+        if let secondKey = recentKeys.dropFirst().first,
+           let secondChoice = recentChoices[secondKey],
+           secondChoice.processIdentifier == processIdentifier,
+           let recordedAt = secondChoice.recordedAt,
+           now - recordedAt <= recordedFocusTrustInterval {
+            return
+        }
+        let started = now
+        focusRecordQueue.async { [weak self] in
+            let record = Self.readFocusedWindow(
+                processIdentifier: processIdentifier,
+                preferMainWindow: false
+            )
+            DispatchQueue.main.async { [weak self] in
+                guard let self,
+                      let record,
+                      let app = NSRunningApplication(processIdentifier: processIdentifier),
+                      !app.isTerminated else {
+                    return
+                }
+                self.logSlowAX("outgoing recordFocusedWindow", since: started)
+                let key = self.windowKey(processIdentifier: processIdentifier, axWindow: record.window)
+                guard key != behindKey else {
+                    return
+                }
+                let choice = WindowChoice(
+                    key: key,
+                    title: record.title.isEmpty ? "\(app.localizedName ?? "Application") Window" : record.title,
+                    appName: app.localizedName ?? app.bundleIdentifier ?? "Application",
+                    bundleIdentifier: app.bundleIdentifier ?? "",
+                    processIdentifier: processIdentifier,
+                    icon: app.icon,
+                    axWindow: record.window,
+                    cgWindowIdentifier: record.cgWindowIdentifier,
+                    lastKnownBounds: record.bounds,
+                    storedMinimized: record.snapshot?.minimized,
+                    storedFocused: false,
+                    storedMain: false,
+                    recordedAt: CFAbsoluteTimeGetCurrent()
+                )
+                self.recentChoices[key] = choice
+                if self.recentKeys.first == behindKey {
+                    self.recentKeys.removeAll { $0 == key }
+                    self.recentKeys.insert(key, at: 1)
+                } else if !self.recentKeys.contains(key) {
+                    self.recentKeys.append(key)
+                }
+                self.scheduleAXObserverInstallation(for: choice)
+            }
+        }
+    }
+
+    private func removeStaleRecentWindow(key: String) {
+        recentChoices[key] = nil
+        recentKeys.removeAll { $0 == key }
+        removeAXObserver(forWindowKey: key)
     }
 
     private func renderOverlay() {
@@ -2380,7 +2566,7 @@ final class WindowSwitcherController {
         let processIdentifier = app.processIdentifier
         let preferMainWindow = request.preferMainWindow
         let started = CFAbsoluteTimeGetCurrent()
-        focusQueue.async { [weak self] in
+        focusRecordQueue.async { [weak self] in
             let record = Self.readFocusedWindow(
                 processIdentifier: processIdentifier,
                 preferMainWindow: preferMainWindow

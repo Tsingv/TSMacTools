@@ -109,6 +109,32 @@ public enum WindowSwitcherCandidateOrderingPolicy {
     }
 }
 
+public enum WindowSwitcherRecentTargetPolicy {
+    /// Picks the most recent viable key from `recentKeys` matching `predicate`.
+    /// Active and indeterminate windows are preferred over dormant (hidden or
+    /// minimized) windows, while destroyed windows are skipped.
+    public static func selectCandidateKey(
+        recentKeys: [String],
+        stateByKey: [String: WindowSwitcherWindowState],
+        matching predicate: (String) -> Bool
+    ) -> String? {
+        var dormantFallback: String?
+        for key in recentKeys where predicate(key) {
+            switch stateByKey[key] {
+            case .active, .indeterminate:
+                return key
+            case .dormant:
+                if dormantFallback == nil {
+                    dormantFallback = key
+                }
+            case .destroyed, nil:
+                continue
+            }
+        }
+        return dormantFallback
+    }
+}
+
 public enum WindowSwitcherSelectionPolicy {
     public static func previousIndex(currentIndex: Int, choiceCount: Int) -> Int? {
         guard choiceCount > 0, (0..<choiceCount).contains(currentIndex) else {
