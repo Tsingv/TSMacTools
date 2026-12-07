@@ -48,6 +48,19 @@
 			CB0001010000000000000001 /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000010000000000000001 /* ClipboardHistory.swift */; };
 			CB0001020000000000000001 /* ClipboardHistoryController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000020000000000000001 /* ClipboardHistoryController.swift */; };
 			CB0001030000000000000001 /* ClipboardHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0000030000000000000001 /* ClipboardHistoryTests.swift */; };
+			TT0001010000000000000001 /* TimeTrackingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000010000000000000001 /* TimeTrackingModels.swift */; };
+			TT0001020000000000000001 /* TrackingStateMachine.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000020000000000000001 /* TrackingStateMachine.swift */; };
+			TT0001030000000000000001 /* TimeTrackingRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000030000000000000001 /* TimeTrackingRules.swift */; };
+			TT0001040000000000000001 /* TimeTrackingAI.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000040000000000000001 /* TimeTrackingAI.swift */; };
+			TT0001050000000000000001 /* ClassificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000050000000000000001 /* ClassificationService.swift */; };
+			TT0001060000000000000001 /* TimeTrackingMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000060000000000000001 /* TimeTrackingMetrics.swift */; };
+			TT0001070000000000000001 /* SessionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000070000000000000001 /* SessionEngine.swift */; };
+			TT0001110000000000000001 /* SystemActivityProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000110000000000000001 /* SystemActivityProbe.swift */; };
+			TT0001120000000000000001 /* TimeTrackingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000120000000000000001 /* TimeTrackingController.swift */; };
+			TT0001130000000000000001 /* TimeTrackingOverlays.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000130000000000000001 /* TimeTrackingOverlays.swift */; };
+			TT0001140000000000000001 /* TimeTrackingDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000140000000000000001 /* TimeTrackingDashboardView.swift */; };
+			TT0001150000000000000001 /* TimeTrackingSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000150000000000000001 /* TimeTrackingSettingsView.swift */; };
+			TT0001210000000000000001 /* TimeTrackingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0000210000000000000001 /* TimeTrackingTests.swift */; };
 		CA0001020000000000000001 /* CaptureAnnotationRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000020000000000000001 /* CaptureAnnotationRenderer.swift */; };
 		CA0001030000000000000001 /* ScreenshotCaptureController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000030000000000000001 /* ScreenshotCaptureController.swift */; };
 		CA0001040000000000000001 /* ScreenRecordingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000040000000000000001 /* ScreenRecordingController.swift */; };
@@ -157,6 +170,19 @@
 			CB0000010000000000000001 /* ClipboardHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistory.swift; sourceTree = "<group>"; };
 			CB0000020000000000000001 /* ClipboardHistoryController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistoryController.swift; sourceTree = "<group>"; };
 			CB0000030000000000000001 /* ClipboardHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistoryTests.swift; sourceTree = "<group>"; };
+			TT0000010000000000000001 /* TimeTrackingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/TimeTrackingModels.swift; sourceTree = "<group>"; };
+			TT0000020000000000000001 /* TrackingStateMachine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/TrackingStateMachine.swift; sourceTree = "<group>"; };
+			TT0000030000000000000001 /* TimeTrackingRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/TimeTrackingRules.swift; sourceTree = "<group>"; };
+			TT0000040000000000000001 /* TimeTrackingAI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/TimeTrackingAI.swift; sourceTree = "<group>"; };
+			TT0000050000000000000001 /* ClassificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/ClassificationService.swift; sourceTree = "<group>"; };
+			TT0000060000000000000001 /* TimeTrackingMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/TimeTrackingMetrics.swift; sourceTree = "<group>"; };
+			TT0000070000000000000001 /* SessionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/SessionEngine.swift; sourceTree = "<group>"; };
+			TT0000110000000000000001 /* SystemActivityProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/SystemActivityProbe.swift; sourceTree = "<group>"; };
+			TT0000120000000000000001 /* TimeTrackingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/TimeTrackingController.swift; sourceTree = "<group>"; };
+			TT0000130000000000000001 /* TimeTrackingOverlays.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/TimeTrackingOverlays.swift; sourceTree = "<group>"; };
+			TT0000140000000000000001 /* TimeTrackingDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/TimeTrackingDashboardView.swift; sourceTree = "<group>"; };
+			TT0000150000000000000001 /* TimeTrackingSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTracking/TimeTrackingSettingsView.swift; sourceTree = "<group>"; };
+			TT0000210000000000000001 /* TimeTrackingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeTrackingTests.swift; sourceTree = "<group>"; };
 		CA0000020000000000000001 /* CaptureAnnotationRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureAnnotationRenderer.swift; sourceTree = "<group>"; };
 		CA0000030000000000000001 /* ScreenshotCaptureController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCaptureController.swift; sourceTree = "<group>"; };
 		CA0000040000000000000001 /* ScreenRecordingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRecordingController.swift; sourceTree = "<group>"; };
@@ -256,6 +282,11 @@
 				CA0000030000000000000001 /* ScreenshotCaptureController.swift */,
 					CA0000040000000000000001 /* ScreenRecordingController.swift */,
 					CB0000020000000000000001 /* ClipboardHistoryController.swift */,
+					TT0000110000000000000001 /* SystemActivityProbe.swift */,
+					TT0000120000000000000001 /* TimeTrackingController.swift */,
+					TT0000130000000000000001 /* TimeTrackingOverlays.swift */,
+					TT0000140000000000000001 /* TimeTrackingDashboardView.swift */,
+					TT0000150000000000000001 /* TimeTrackingSettingsView.swift */,
 				1A00000B0000000000000001 /* Resources/Assets.xcassets */,
 			);
 			path = MacToolsApp;
@@ -274,6 +305,13 @@
 				CA0000010000000000000001 /* CaptureMediaModels.swift */,
 					CA0000020000000000000001 /* CaptureAnnotationRenderer.swift */,
 					CB0000010000000000000001 /* ClipboardHistory.swift */,
+					TT0000010000000000000001 /* TimeTrackingModels.swift */,
+					TT0000020000000000000001 /* TrackingStateMachine.swift */,
+					TT0000030000000000000001 /* TimeTrackingRules.swift */,
+					TT0000040000000000000001 /* TimeTrackingAI.swift */,
+					TT0000050000000000000001 /* ClassificationService.swift */,
+					TT0000060000000000000001 /* TimeTrackingMetrics.swift */,
+					TT0000070000000000000001 /* SessionEngine.swift */,
 			);
 			path = MacToolsCore;
 			sourceTree = "<group>";
@@ -316,6 +354,7 @@
 				1A0000120000000000000001 /* SmoothScrollEngineTests.swift */,
 					CA0000050000000000000001 /* CaptureMediaModelsTests.swift */,
 					CB0000030000000000000001 /* ClipboardHistoryTests.swift */,
+					TT0000210000000000000001 /* TimeTrackingTests.swift */,
 			);
 			path = MacToolsCoreTests;
 			sourceTree = "<group>";
@@ -547,6 +586,11 @@
 				CA0001030000000000000001 /* ScreenshotCaptureController.swift in Sources */,
 					CA0001040000000000000001 /* ScreenRecordingController.swift in Sources */,
 					CB0001020000000000000001 /* ClipboardHistoryController.swift in Sources */,
+					TT0001110000000000000001 /* SystemActivityProbe.swift in Sources */,
+					TT0001120000000000000001 /* TimeTrackingController.swift in Sources */,
+					TT0001130000000000000001 /* TimeTrackingOverlays.swift in Sources */,
+					TT0001140000000000000001 /* TimeTrackingDashboardView.swift in Sources */,
+					TT0001150000000000000001 /* TimeTrackingSettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -564,6 +608,13 @@
 				CA0001010000000000000001 /* CaptureMediaModels.swift in Sources */,
 					CA0001020000000000000001 /* CaptureAnnotationRenderer.swift in Sources */,
 					CB0001010000000000000001 /* ClipboardHistory.swift in Sources */,
+					TT0001010000000000000001 /* TimeTrackingModels.swift in Sources */,
+					TT0001020000000000000001 /* TrackingStateMachine.swift in Sources */,
+					TT0001030000000000000001 /* TimeTrackingRules.swift in Sources */,
+					TT0001040000000000000001 /* TimeTrackingAI.swift in Sources */,
+					TT0001050000000000000001 /* ClassificationService.swift in Sources */,
+					TT0001060000000000000001 /* TimeTrackingMetrics.swift in Sources */,
+					TT0001070000000000000001 /* SessionEngine.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -586,6 +637,7 @@
 				1A00011D0000000000000001 /* SmoothScrollControllerTests.swift in Sources */,
 					CA0001050000000000000001 /* CaptureMediaModelsTests.swift in Sources */,
 					CB0001030000000000000001 /* ClipboardHistoryTests.swift in Sources */,
+					TT0001210000000000000001 /* TimeTrackingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

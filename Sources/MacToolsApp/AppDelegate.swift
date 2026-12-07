@@ -561,7 +561,7 @@ private final class PinButton: NSButton {
 
 @main
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let configurationStore = UserConfigurationStore()
     private var runtime: AutomationRuntime?
     private var configurationBootstrap: UserConfigurationBootstrapResult?
@@ -573,9 +573,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let screenshotController = ScreenshotCaptureController()
     private let screenRecordingController = ScreenRecordingController()
     private lazy var clipboardHistoryController = ClipboardHistoryController(historyDirectory: configurationStore.defaultDirectoryURL())
+    private let timeTrackingController = TimeTrackingController()
     private var settingsWindowController: SettingsWindowController?
     private var statusItem: NSStatusItem?
     private var menuBarVisibilityMenuController: MenuBarVisibilityMenuController?
+    private var trackingSummaryMenuItem: NSMenuItem?
+    private var trackingPauseMenuItem: NSMenuItem?
+    private var trackingSessionsSubmenu: NSMenu?
+    private var activeTimerStatusText: String?
     private var recordingStatusTimer: Timer?
     private var defaultStatusImage: NSImage?
     private var smoothScrollSuspendedForCapture = false
@@ -656,6 +661,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installStatusItem()
         installMainMenu()
         configureCaptureControllers()
+        configureTimeTrackingController()
         // Script stdin writes must surface a closed pipe as an error instead of killing the app.
         signal(SIGPIPE, SIG_IGN)
 
@@ -713,6 +719,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        timeTrackingController.stop()
         settingsHotkeyCaptureToken = nil
         hotkeyController?.shutdown()
         windowSwitcherController?.stop()
@@ -735,7 +742,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let menu = NSMenu()
+        menu.delegate = self
         menu.addItem(NSMenuItem(title: "TSMacTools", action: nil, keyEquivalent: ""))
+        menu.addItem(NSMenuItem.separator())
+
+        let summaryItem = NSMenuItem(title: "Today: 0m", action: nil, keyEquivalent: "")
+        summaryItem.isEnabled = false
+        menu.addItem(summaryItem)
+        trackingSummaryMenuItem = summaryItem
+
+        menu.addItem(NSMenuItem(title: "Time Tracker Dashboard...", action: #selector(showTimeTrackerDashboard), keyEquivalent: ""))
+        let sessionsItem = NSMenuItem(title: "Pomodoro & Timers", action: nil, keyEquivalent: "")
+        let sessionsMenu = NSMenu()
+        sessionsItem.submenu = sessionsMenu
+        menu.addItem(sessionsItem)
+        trackingSessionsSubmenu = sessionsMenu
+
+        let pauseItem = NSMenuItem(title: "Pause Time Tracking", action: #selector(toggleTimeTrackingPause), keyEquivalent: "")
+        menu.addItem(pauseItem)
+        trackingPauseMenuItem = pauseItem
+
         menu.addItem(NSMenuItem.separator())
         let visibilityMenuController = MenuBarVisibilityMenuController { [weak self] error in
             self?.showStatusWindow(title: "Menu Bar Visibility", body: error.localizedDescription)
@@ -757,6 +783,106 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu = menu
         statusItem = item
         menuBarVisibilityMenuController = visibilityMenuController
+        rebuildTrackingSessionsMenu()
+    }
+
+    private func configureTimeTrackingController() {
+        timeTrackingController.onStatusBarStateChange = { [weak self] text in
+            self?.activeTimerStatusText = text
+            self?.refreshStatusBarTitle()
+        }
+        timeTrackingController.onOpenSettings = { [weak self] in
+            self?.showTrackingSettings()
+        }
+        timeTrackingController.start()
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        trackingSummaryMenuItem?.title = timeTrackingController.todaySummaryText()
+        trackingPauseMenuItem?.title = timeTrackingController.preferences.trackingPaused ? "Resume Time Tracking" : "Pause Time Tracking"
+        rebuildTrackingSessionsMenu()
+    }
+
+    private func rebuildTrackingSessionsMenu() {
+        guard let submenu = trackingSessionsSubmenu else { return }
+        submenu.removeAllItems()
+        let prefs = timeTrackingController.preferences
+
+        if let active = timeTrackingController.sessions.active {
+            let remaining = TrackingFormat.countdown(active.remaining(at: timeTrackingController.sessions.now))
+            let header = NSMenuItem(title: "\(active.displayTitle) — \(remaining)", action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            submenu.addItem(header)
+            submenu.addItem(NSMenuItem.separator())
+            submenu.addItem(NSMenuItem(title: active.isPaused ? "Resume" : "Pause", action: #selector(toggleSessionPause), keyEquivalent: ""))
+            submenu.addItem(NSMenuItem(title: "Extend +5 min", action: #selector(extendActiveSession), keyEquivalent: ""))
+            if active.pomodoro != nil {
+                submenu.addItem(NSMenuItem(title: "Skip Pomodoro Phase", action: #selector(skipPomodoroPhase), keyEquivalent: ""))
+            }
+            submenu.addItem(NSMenuItem(title: "Stop Session", action: #selector(stopActiveSession), keyEquivalent: ""))
+        } else {
+            submenu.addItem(NSMenuItem(title: "Start Pomodoro (\(prefs.pomodoroWorkMinutes)m)", action: #selector(startPomodoroFromMenu), keyEquivalent: ""))
+            submenu.addItem(NSMenuItem(title: "Start Focus Session (\(prefs.focusDefaultMinutes)m)", action: #selector(startFocusFromMenu), keyEquivalent: ""))
+            submenu.addItem(NSMenuItem(title: "Start Meeting Session (\(prefs.meetingDefaultMinutes)m)", action: #selector(startMeetingFromMenu), keyEquivalent: ""))
+            submenu.addItem(NSMenuItem(title: "Start Break (\(prefs.breakDefaultMinutes)m)", action: #selector(startBreakFromMenu), keyEquivalent: ""))
+            submenu.addItem(NSMenuItem.separator())
+            for mins in [5, 10, 15, 30] {
+                let item = NSMenuItem(title: "Quick Timer (\(mins)m)", action: #selector(startQuickTimerFromMenu(_:)), keyEquivalent: "")
+                item.tag = mins
+                submenu.addItem(item)
+            }
+        }
+        submenu.addItem(NSMenuItem.separator())
+        submenu.addItem(NSMenuItem(title: "Open Pomodoro & Timer...", action: #selector(showPomodoroDashboard), keyEquivalent: ""))
+    }
+
+    @objc private func showTimeTrackerDashboard() {
+        timeTrackingController.showDashboard(page: .today)
+    }
+
+    @objc private func showPomodoroDashboard() {
+        timeTrackingController.showDashboard(page: .pomodoro)
+    }
+
+    @objc private func toggleTimeTrackingPause() {
+        timeTrackingController.preferences.trackingPaused.toggle()
+    }
+
+    @objc private func startPomodoroFromMenu() {
+        timeTrackingController.sessions.startPomodoro()
+    }
+
+    @objc private func startFocusFromMenu() {
+        timeTrackingController.sessions.start(.focus)
+    }
+
+    @objc private func startMeetingFromMenu() {
+        timeTrackingController.sessions.start(.meeting)
+    }
+
+    @objc private func startBreakFromMenu() {
+        timeTrackingController.sessions.start(.breakTime)
+    }
+
+    @objc private func startQuickTimerFromMenu(_ sender: NSMenuItem) {
+        let mins = max(1, sender.tag)
+        timeTrackingController.sessions.startTimer(minutes: mins, label: "\(mins)m Timer")
+    }
+
+    @objc private func toggleSessionPause() {
+        timeTrackingController.sessions.togglePause()
+    }
+
+    @objc private func extendActiveSession() {
+        timeTrackingController.sessions.extend(minutes: 5)
+    }
+
+    @objc private func skipPomodoroPhase() {
+        timeTrackingController.sessions.skipPomodoroPhase()
+    }
+
+    @objc private func stopActiveSession() {
+        timeTrackingController.sessions.stop()
     }
 
     private func configureCaptureControllers() {
@@ -813,6 +939,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             RunLoop.main.add(timer, forMode: .common)
             recordingStatusTimer = timer
+        } else {
+            refreshStatusBarTitle()
+        }
+    }
+
+    private func refreshStatusBarTitle() {
+        guard !screenRecordingController.isRecording, let button = statusItem?.button else { return }
+        if let timerText = activeTimerStatusText {
+            button.title = " \(timerText)"
         } else {
             button.title = defaultStatusImage == nil ? "TS" : ""
         }
@@ -922,8 +1057,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func showSettings() {
+        presentSettingsWindow(selectTracking: false)
+    }
+
+    private func showTrackingSettings() {
+        presentSettingsWindow(selectTracking: true)
+    }
+
+    private func presentSettingsWindow(selectTracking: Bool) {
         if let settingsWindowController, settingsWindowController.isPresented {
-            settingsWindowController.bringToFront()
+            if selectTracking, let bootstrap = configurationBootstrap {
+                settingsWindowController.presentTracking(configuration: bootstrap.configuration, configURL: bootstrap.configURL)
+            } else {
+                settingsWindowController.bringToFront()
+            }
             return
         }
         do {
@@ -938,15 +1085,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
 
             if let settingsWindowController {
-                settingsWindowController.present(
-                    configuration: result.configuration,
-                    configURL: result.configURL
-                )
+                if selectTracking {
+                    settingsWindowController.presentTracking(configuration: result.configuration, configURL: result.configURL)
+                } else {
+                    settingsWindowController.present(configuration: result.configuration, configURL: result.configURL)
+                }
             } else {
                 let controller = SettingsWindowController(
                     configuration: result.configuration,
                     configURL: result.configURL,
                     configurationStore: configurationStore,
+                    timeTrackingController: timeTrackingController,
                     hotkeyRecordingDidChange: { [weak self] isRecording in
                         self?.settingsHotkeyRecordingDidChange(isRecording)
                     },
@@ -959,7 +1108,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
                 controller.fanRuntime = fanRuntime
                 settingsWindowController = controller
-                controller.present(configuration: result.configuration, configURL: result.configURL)
+                if selectTracking {
+                    controller.presentTracking(configuration: result.configuration, configURL: result.configURL)
+                } else {
+                    controller.present(configuration: result.configuration, configURL: result.configURL)
+                }
             }
         } catch {
             showStatusWindow(title: "Settings Error", body: error.localizedDescription)

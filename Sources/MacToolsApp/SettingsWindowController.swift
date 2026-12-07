@@ -4,6 +4,8 @@ import IOKit
 import Carbon.HIToolbox
 import MacToolsCore
 import QuartzCore
+import SwiftData
+import SwiftUI
 import UniformTypeIdentifiers
 
 private func hotkeyRecorderEventTapCallback(
@@ -134,6 +136,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         case capture
         case clipboard
         case fans
+        case tracking
 
         var title: String {
             switch self {
@@ -144,6 +147,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             case .capture: "Capture"
             case .clipboard: "Clipboard"
             case .fans: "Fans"
+            case .tracking: "Tracking"
             }
         }
 
@@ -156,11 +160,13 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             case .capture: "camera.viewfinder"
             case .clipboard: "list.clipboard"
             case .fans: "fan"
+            case .tracking: "clock.badge.checkmark"
             }
         }
     }
 
     private let configurationStore: UserConfigurationStore
+    private let timeTrackingController: TimeTrackingController?
     private let didSave: (UserConfiguration) -> Void
     private let didFail: (Error) -> Void
     private let hotkeyRecordingDidChange: (Bool) -> Void
@@ -227,6 +233,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         configuration: UserConfiguration,
         configURL: URL,
         configurationStore: UserConfigurationStore,
+        timeTrackingController: TimeTrackingController? = nil,
         hotkeyRecordingDidChange: @escaping (Bool) -> Void = { _ in },
         didSave: @escaping (UserConfiguration) -> Void,
         didFail: @escaping (Error) -> Void
@@ -235,6 +242,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         self.lastKnownGoodConfiguration = configuration
         self.configURL = configURL
         self.configurationStore = configurationStore
+        self.timeTrackingController = timeTrackingController
         self.hotkeyRecordingDidChange = hotkeyRecordingDidChange
         self.didSave = didSave
         self.didFail = didFail
@@ -263,6 +271,12 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     var isPresented: Bool { window?.isVisible == true || window?.isMiniaturized == true }
 
     func present(configuration: UserConfiguration, configURL: URL) {
+        refresh(configuration: configuration, configURL: configURL)
+        bringToFront()
+    }
+
+    func presentTracking(configuration: UserConfiguration, configURL: URL) {
+        selectedPage = .tracking
         refresh(configuration: configuration, configURL: configURL)
         bringToFront()
     }
@@ -309,8 +323,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         pageBar.orientation = .horizontal
         pageBar.alignment = .centerY
         pageBar.distribution = .fillEqually
-        pageBar.spacing = 8
-        pageBar.edgeInsets = NSEdgeInsets(top: 8, left: 96, bottom: 6, right: 96)
+        pageBar.spacing = 6
+        pageBar.edgeInsets = NSEdgeInsets(top: 8, left: 32, bottom: 6, right: 32)
         pageBar.translatesAutoresizingMaskIntoConstraints = false
 
         for page in Page.allCases {
@@ -584,7 +598,19 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         case .capture: makeCapturePage()
         case .clipboard: makeClipboardPage()
         case .fans: makeFansPage()
+        case .tracking: makeTrackingPage()
         }
+    }
+
+    private func makeTrackingPage() -> NSView {
+        let controller = timeTrackingController ?? TimeTrackingController(inMemory: true)
+        let rootView = TimeTrackingSettingsView()
+            .environment(controller)
+            .modelContainer(controller.container)
+        let hostingView = NSHostingView(rootView: rootView)
+        hostingView.sizingOptions = []
+        hostingView.translatesAutoresizingMaskIntoConstraints = false
+        return hostingView
     }
 
     private func updateFanVisibility() {
@@ -598,7 +624,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         (fanRuntime ?? fanLivePanel)?.setMonitoringVisible(false)
         // Detach the closed page's editors; reopening rebuilds the page and reattaches.
         (fanRuntime ?? fanLivePanel)?.onSnapshot = nil
-        NSApp.setActivationPolicy(.accessory)
+        if timeTrackingController?.isDashboardPresented != true {
+            NSApp.setActivationPolicy(.accessory)
+        }
         endActiveHotkeyRecording()
     }
 
