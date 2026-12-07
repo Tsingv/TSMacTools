@@ -10,10 +10,10 @@ public enum RuleField: String, Codable, Sendable, CaseIterable, Identifiable {
 
     public var title: String {
         switch self {
-        case .bundleID: "App Bundle ID"
-        case .domain: "Website Domain"
-        case .titleContains: "Window Title Contains"
-        case .urlContains: "URL Contains"
+        case .bundleID: L10n.tr("App Bundle ID", zh: "应用 Bundle ID")
+        case .domain: L10n.tr("Website Domain", zh: "网站域名")
+        case .titleContains: L10n.tr("Window Title Contains", zh: "窗口标题包含")
+        case .urlContains: L10n.tr("URL Contains", zh: "URL 包含")
         }
     }
 

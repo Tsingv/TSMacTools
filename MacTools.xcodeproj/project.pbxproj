@@ -67,6 +67,8 @@
 		CA0001050000000000000001 /* CaptureMediaModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000050000000000000001 /* CaptureMediaModelsTests.swift */; };
 		CA0001060000000000000001 /* ScreenCaptureKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CA0000060000000000000001 /* ScreenCaptureKit.framework */; };
 		CA0001070000000000000001 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CA0000070000000000000001 /* AVFoundation.framework */; };
+		L10N01010000000000000001 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = L10N00010000000000000001 /* Localization.swift */; };
+		L10N01020000000000000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = L10N00020000000000000001 /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -189,6 +191,9 @@
 		CA0000050000000000000001 /* CaptureMediaModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureMediaModelsTests.swift; sourceTree = "<group>"; };
 		CA0000060000000000000001 /* ScreenCaptureKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ScreenCaptureKit.framework; path = System/Library/Frameworks/ScreenCaptureKit.framework; sourceTree = SDKROOT; };
 		CA0000070000000000000001 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		L10N00010000000000000001 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
+		L10N00030000000000000001 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Resources/en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		L10N00040000000000000001 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "Resources/zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -288,6 +293,7 @@
 					TT0000140000000000000001 /* TimeTrackingDashboardView.swift */,
 					TT0000150000000000000001 /* TimeTrackingSettingsView.swift */,
 				1A00000B0000000000000001 /* Resources/Assets.xcassets */,
+				L10N00020000000000000001 /* InfoPlist.strings */,
 			);
 			path = MacToolsApp;
 			sourceTree = "<group>";
@@ -297,6 +303,7 @@
 			children = (
 				1A0000020000000000000001 /* AutomationModels.swift */,
 				1A0000030000000000000001 /* CoreServices.swift */,
+				L10N00010000000000000001 /* Localization.swift */,
 				1A0000070000000000000001 /* SystemPermissions.swift */,
 				1A0000080000000000000001 /* UserConfiguration.swift */,
                 FA0000020000000000000001 /* FanHardware.swift */,
@@ -515,6 +522,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				"zh-Hans",
 				Base,
 			);
 			mainGroup = 1A0009010000000000000001;
@@ -539,6 +547,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A0001120000000000000001 /* Resources/Assets.xcassets in Resources */,
+				L10N01020000000000000001 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -563,6 +572,7 @@
                 "$(SRCROOT)/Sources/MacToolsCore/CaptureMediaModels.swift",
                 "$(SRCROOT)/Sources/MacToolsCore/CaptureAnnotationRenderer.swift",
                 "$(SRCROOT)/Sources/MacToolsCore/ClipboardHistory.swift",
+                "$(SRCROOT)/Sources/MacToolsCore/Localization.swift",
             );
             outputPaths = ("$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchServices/TSMacToolsFanHelper",);
             name = "Build and embed signed fan helper";
@@ -600,6 +610,7 @@
 			files = (
 				1A0001020000000000000001 /* AutomationModels.swift in Sources */,
 				1A0001030000000000000001 /* CoreServices.swift in Sources */,
+				L10N01010000000000000001 /* Localization.swift in Sources */,
 				1A00010D0000000000000001 /* SystemPermissions.swift in Sources */,
 				1A00010F0000000000000001 /* UserConfiguration.swift in Sources */,
                 FA0000010000000000000001 /* FanHardware.swift in Sources */,
@@ -693,6 +704,18 @@
 			targetProxy = 1A0003090000000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		L10N00020000000000000001 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				L10N00030000000000000001 /* en */,
+				L10N00040000000000000001 /* zh-Hans */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		1A000C000000000000000001 /* Debug */ = {

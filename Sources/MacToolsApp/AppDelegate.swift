@@ -135,7 +135,7 @@ final class NativeWindowManager: NSObject, WindowManaging {
         indicator.isIndeterminate = true
         indicator.startAnimation(nil)
 
-        let label = NSTextField(labelWithString: "Translating...")
+        let label = NSTextField(labelWithString: L10n.tr("Translating...", zh: "正在翻译…"))
         label.font = .systemFont(ofSize: 15, weight: .medium)
         label.textColor = .labelColor
 
@@ -230,7 +230,7 @@ final class NativeWindowManager: NSObject, WindowManaging {
         button.bezelStyle = .texturedRounded
         button.isBordered = false
         button.setButtonType(.toggle)
-        button.toolTip = "Pin translation window"
+        button.toolTip = L10n.tr("Pin translation window", zh: "固定翻译窗口")
         button.isPinned = pinned
 
         let accessory = NSTitlebarAccessoryViewController()
@@ -245,15 +245,18 @@ final class NativeWindowManager: NSObject, WindowManaging {
         guard let button = pinButtons[id] else {
             return
         }
-        let label = pinned ? "Unpin translation window" : "Pin translation window"
+        let label = pinned
+            ? L10n.tr("Unpin translation window", zh: "取消固定翻译窗口")
+            : L10n.tr("Pin translation window", zh: "固定翻译窗口")
         button.isPinned = pinned
         button.state = pinned ? .on : .off
+        button.toolTip = label
         button.setAccessibilityLabel(label)
         if let image = NSImage(systemSymbolName: pinned ? "pin.fill" : "pin", accessibilityDescription: label) {
             button.image = image
             button.title = ""
         } else {
-            button.title = pinned ? "Pinned" : "Pin"
+            button.title = pinned ? L10n.tr("Pinned", zh: "已固定") : L10n.tr("Pin", zh: "固定")
         }
     }
 
@@ -391,7 +394,9 @@ private final class CollapsibleThinkingContentView: DynamicLayerBackgroundView {
         let renderedBody = body.replacingText(with: rendered)
         textView.textStorage?.setAttributedString(NativeWindowManager.attributedText(for: renderedBody))
         window?.makeFirstResponder(textView)
-        toggleButton.title = showsThinking ? "Hide Thinking" : "Show Thinking"
+        toggleButton.title = showsThinking
+            ? L10n.tr("Hide Thinking", zh: "隐藏思考过程")
+            : L10n.tr("Show Thinking", zh: "显示思考过程")
     }
 
     private func render(_ body: NativeWindowContent.Body) -> String {
@@ -404,7 +409,7 @@ private final class CollapsibleThinkingContentView: DynamicLayerBackgroundView {
     private func collapseThinking(in text: String) -> String {
         text.replacingOccurrences(
             of: #"(?is)<think>.*?</think>"#,
-            with: "\n\n[Thinking hidden]\n\n",
+            with: "\n\n[\(L10n.tr("Thinking hidden", zh: "思考过程已隐藏"))]\n\n",
             options: .regularExpression
         )
     }
@@ -412,7 +417,7 @@ private final class CollapsibleThinkingContentView: DynamicLayerBackgroundView {
     private func expandThinking(in text: String) -> String {
         text.replacingOccurrences(
             of: #"(?is)<think>\s*(.*?)\s*</think>"#,
-            with: "\n\n## Thinking\n\n$1\n\n",
+            with: "\n\n## \(L10n.tr("Thinking", zh: "思考过程"))\n\n$1\n\n",
             options: .regularExpression
         )
     }
@@ -584,10 +589,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var recordingStatusTimer: Timer?
     private var defaultStatusImage: NSImage?
     private var smoothScrollSuspendedForCapture = false
+    private var languageObserver: NSObjectProtocol?
     private let nativeWindowManager = NativeWindowManager()
 
     static func main() {
         #if DEBUG
+        if let langIndex = CommandLine.arguments.firstIndex(of: "--language"),
+           CommandLine.arguments.indices.contains(langIndex + 1),
+           let overrideLang = AppLanguage(rawValue: CommandLine.arguments[langIndex + 1]) {
+            L10n.setOverride(overrideLang)
+        }
         if let optionIndex = CommandLine.arguments.firstIndex(of: "--render-settings-previews") {
             guard CommandLine.arguments.indices.contains(optionIndex + 1) else {
                 fputs("error=--render-settings-previews requires an output directory\n", stderr)
@@ -658,10 +669,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        installStatusItem()
-        installMainMenu()
-        configureCaptureControllers()
-        configureTimeTrackingController()
         // Script stdin writes must surface a closed pipe as an error instead of killing the app.
         signal(SIGPIPE, SIG_IGN)
 
@@ -672,6 +679,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             bootstrapError = error
         }
+        if let language = configurationBootstrap?.configuration.application.language {
+            L10n.setPreference(language)
+        }
+
+        installStatusItem()
+        installMainMenu()
+        configureCaptureControllers()
+        configureTimeTrackingController()
+        languageObserver = NotificationCenter.default.addObserver(
+            forName: .macToolsLanguageDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleLanguageDidChange()
+            }
+        }
+
         runtime = AutomationRuntime(
             windowManager: nativeWindowManager,
             permissionChecker: permissionClient
@@ -686,10 +711,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let bootstrapError {
             showStatusWindow(
-                title: "Configuration Error",
-                body: "\(bootstrapError.localizedDescription) Fix the configuration file and choose Reload Configuration."
+                title: L10n.tr("Configuration Error", zh: "配置错误"),
+                body: L10n.format(
+                    "%@ Fix the configuration file and choose Reload Configuration.",
+                    zh: "%@ 请修复配置文件后点击“重新加载配置”。",
+                    bootstrapError.localizedDescription
+                )
             )
         }
+    }
+
+    private func handleLanguageDidChange() {
+        rebuildStatusMenu()
+        installMainMenu()
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
@@ -740,48 +774,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.image = image
             button.title = image == nil ? "TS" : ""
         }
+        statusItem = item
+        rebuildStatusMenu()
+    }
 
+    private func rebuildStatusMenu() {
+        guard let item = statusItem else { return }
         let menu = NSMenu()
         menu.delegate = self
         menu.addItem(NSMenuItem(title: "TSMacTools", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
 
-        let summaryItem = NSMenuItem(title: "Today: 0m", action: nil, keyEquivalent: "")
+        let summaryItem = NSMenuItem(title: timeTrackingController.todaySummaryText(), action: nil, keyEquivalent: "")
         summaryItem.isEnabled = false
         menu.addItem(summaryItem)
         trackingSummaryMenuItem = summaryItem
 
-        menu.addItem(NSMenuItem(title: "Time Tracker Dashboard...", action: #selector(showTimeTrackerDashboard), keyEquivalent: ""))
-        let sessionsItem = NSMenuItem(title: "Pomodoro & Timers", action: nil, keyEquivalent: "")
+        menu.addItem(NSMenuItem(title: L10n.tr("Time Tracker Dashboard...", zh: "时间追踪仪表盘…"), action: #selector(showTimeTrackerDashboard), keyEquivalent: ""))
+        let sessionsItem = NSMenuItem(title: L10n.tr("Pomodoro & Timers", zh: "番茄钟与计时器"), action: nil, keyEquivalent: "")
         let sessionsMenu = NSMenu()
         sessionsItem.submenu = sessionsMenu
         menu.addItem(sessionsItem)
         trackingSessionsSubmenu = sessionsMenu
 
-        let pauseItem = NSMenuItem(title: "Pause Time Tracking", action: #selector(toggleTimeTrackingPause), keyEquivalent: "")
+        let pauseTitle = timeTrackingController.preferences.trackingPaused
+            ? L10n.tr("Resume Time Tracking", zh: "恢复时间追踪")
+            : L10n.tr("Pause Time Tracking", zh: "暂停时间追踪")
+        let pauseItem = NSMenuItem(title: pauseTitle, action: #selector(toggleTimeTrackingPause), keyEquivalent: "")
         menu.addItem(pauseItem)
         trackingPauseMenuItem = pauseItem
 
         menu.addItem(NSMenuItem.separator())
         let visibilityMenuController = MenuBarVisibilityMenuController { [weak self] error in
-            self?.showStatusWindow(title: "Menu Bar Visibility", body: error.localizedDescription)
+            self?.showStatusWindow(title: L10n.tr("Menu Bar Visibility", zh: "菜单栏图标可见性"), body: error.localizedDescription)
         }
-        let visibilityItem = NSMenuItem(title: "Menu Bar Icons", action: nil, keyEquivalent: "")
+        let visibilityItem = NSMenuItem(title: L10n.tr("Menu Bar Icons", zh: "菜单栏图标"), action: nil, keyEquivalent: "")
         visibilityItem.submenu = visibilityMenuController.menu
         menu.addItem(visibilityItem)
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "Capture Screenshot", action: #selector(captureScreenshot), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Toggle Screen Recording", action: #selector(toggleScreenRecording), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Clipboard History", action: #selector(showClipboardHistory), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Clear Clipboard History", action: #selector(clearClipboardHistory), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: L10n.tr("Capture Screenshot", zh: "截取屏幕"), action: #selector(captureScreenshot), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: L10n.tr("Toggle Screen Recording", zh: "开始/停止录屏"), action: #selector(toggleScreenRecording), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: L10n.tr("Clipboard History", zh: "剪贴板历史"), action: #selector(showClipboardHistory), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: L10n.tr("Clear Clipboard History", zh: "清空剪贴板历史"), action: #selector(clearClipboardHistory), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "Settings...", action: #selector(showSettings), keyEquivalent: ","))
-        menu.addItem(NSMenuItem(title: "Reload Configuration", action: #selector(reloadConfiguration), keyEquivalent: "r"))
-        menu.addItem(NSMenuItem(title: "Open Configuration Folder", action: #selector(openConfigurationFolder), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: L10n.tr("Settings...", zh: "设置…"), action: #selector(showSettings), keyEquivalent: ","))
+        menu.addItem(NSMenuItem(title: L10n.tr("Reload Configuration", zh: "重新加载配置"), action: #selector(reloadConfiguration), keyEquivalent: "r"))
+        menu.addItem(NSMenuItem(title: L10n.tr("Open Configuration Folder", zh: "打开配置文件夹"), action: #selector(openConfigurationFolder), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: L10n.tr("Quit", zh: "退出"), action: #selector(quit), keyEquivalent: "q"))
         item.menu = menu
-        statusItem = item
         menuBarVisibilityMenuController = visibilityMenuController
         rebuildTrackingSessionsMenu()
     }
@@ -799,7 +840,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         trackingSummaryMenuItem?.title = timeTrackingController.todaySummaryText()
-        trackingPauseMenuItem?.title = timeTrackingController.preferences.trackingPaused ? "Resume Time Tracking" : "Pause Time Tracking"
+        trackingPauseMenuItem?.title = timeTrackingController.preferences.trackingPaused
+            ? L10n.tr("Resume Time Tracking", zh: "恢复时间追踪")
+            : L10n.tr("Pause Time Tracking", zh: "暂停时间追踪")
         rebuildTrackingSessionsMenu()
     }
 
@@ -814,26 +857,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             header.isEnabled = false
             submenu.addItem(header)
             submenu.addItem(NSMenuItem.separator())
-            submenu.addItem(NSMenuItem(title: active.isPaused ? "Resume" : "Pause", action: #selector(toggleSessionPause), keyEquivalent: ""))
-            submenu.addItem(NSMenuItem(title: "Extend +5 min", action: #selector(extendActiveSession), keyEquivalent: ""))
+            submenu.addItem(NSMenuItem(
+                title: active.isPaused ? L10n.tr("Resume", zh: "继续") : L10n.tr("Pause", zh: "暂停"),
+                action: #selector(toggleSessionPause),
+                keyEquivalent: ""
+            ))
+            submenu.addItem(NSMenuItem(title: L10n.tr("Extend +5 min", zh: "延长 +5 分钟"), action: #selector(extendActiveSession), keyEquivalent: ""))
             if active.pomodoro != nil {
-                submenu.addItem(NSMenuItem(title: "Skip Pomodoro Phase", action: #selector(skipPomodoroPhase), keyEquivalent: ""))
+                submenu.addItem(NSMenuItem(title: L10n.tr("Skip Pomodoro Phase", zh: "跳过当前番茄钟阶段"), action: #selector(skipPomodoroPhase), keyEquivalent: ""))
             }
-            submenu.addItem(NSMenuItem(title: "Stop Session", action: #selector(stopActiveSession), keyEquivalent: ""))
+            submenu.addItem(NSMenuItem(title: L10n.tr("Stop Session", zh: "结束会话"), action: #selector(stopActiveSession), keyEquivalent: ""))
         } else {
-            submenu.addItem(NSMenuItem(title: "Start Pomodoro (\(prefs.pomodoroWorkMinutes)m)", action: #selector(startPomodoroFromMenu), keyEquivalent: ""))
-            submenu.addItem(NSMenuItem(title: "Start Focus Session (\(prefs.focusDefaultMinutes)m)", action: #selector(startFocusFromMenu), keyEquivalent: ""))
-            submenu.addItem(NSMenuItem(title: "Start Meeting Session (\(prefs.meetingDefaultMinutes)m)", action: #selector(startMeetingFromMenu), keyEquivalent: ""))
-            submenu.addItem(NSMenuItem(title: "Start Break (\(prefs.breakDefaultMinutes)m)", action: #selector(startBreakFromMenu), keyEquivalent: ""))
+            submenu.addItem(NSMenuItem(title: L10n.format("Start Pomodoro (%dm)", zh: "开始番茄钟（%d 分钟）", prefs.pomodoroWorkMinutes), action: #selector(startPomodoroFromMenu), keyEquivalent: ""))
+            submenu.addItem(NSMenuItem(title: L10n.format("Start Focus Session (%dm)", zh: "开始专注（%d 分钟）", prefs.focusDefaultMinutes), action: #selector(startFocusFromMenu), keyEquivalent: ""))
+            submenu.addItem(NSMenuItem(title: L10n.format("Start Meeting Session (%dm)", zh: "开始会议（%d 分钟）", prefs.meetingDefaultMinutes), action: #selector(startMeetingFromMenu), keyEquivalent: ""))
+            submenu.addItem(NSMenuItem(title: L10n.format("Start Break (%dm)", zh: "开始休息（%d 分钟）", prefs.breakDefaultMinutes), action: #selector(startBreakFromMenu), keyEquivalent: ""))
             submenu.addItem(NSMenuItem.separator())
             for mins in [5, 10, 15, 30] {
-                let item = NSMenuItem(title: "Quick Timer (\(mins)m)", action: #selector(startQuickTimerFromMenu(_:)), keyEquivalent: "")
+                let item = NSMenuItem(title: L10n.format("Quick Timer (%dm)", zh: "快速计时（%d 分钟）", mins), action: #selector(startQuickTimerFromMenu(_:)), keyEquivalent: "")
                 item.tag = mins
                 submenu.addItem(item)
             }
         }
         submenu.addItem(NSMenuItem.separator())
-        submenu.addItem(NSMenuItem(title: "Open Pomodoro & Timer...", action: #selector(showPomodoroDashboard), keyEquivalent: ""))
+        submenu.addItem(NSMenuItem(title: L10n.tr("Open Pomodoro & Timer...", zh: "打开番茄钟与计时器…"), action: #selector(showPomodoroDashboard), keyEquivalent: ""))
     }
 
     @objc private func showTimeTrackerDashboard() {
@@ -866,7 +913,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func startQuickTimerFromMenu(_ sender: NSMenuItem) {
         let mins = max(1, sender.tag)
-        timeTrackingController.sessions.startTimer(minutes: mins, label: "\(mins)m Timer")
+        timeTrackingController.sessions.startTimer(minutes: mins, label: L10n.format("%dm Timer", zh: "%d 分钟计时器", mins))
     }
 
     @objc private func toggleSessionPause() {
@@ -966,26 +1013,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(NSMenuItem(title: "Quit TSMacTools", action: #selector(quit), keyEquivalent: "q"))
+        appMenu.addItem(NSMenuItem(title: L10n.tr("Quit TSMacTools", zh: "退出 TSMacTools"), action: #selector(quit), keyEquivalent: "q"))
         appItem.submenu = appMenu
         mainMenu.addItem(appItem)
 
         let editItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(NSMenuItem(title: "Undo", action: #selector(ResponderChainUndoRedoActions.undo(_:)), keyEquivalent: "z"))
-        let redo = NSMenuItem(title: "Redo", action: #selector(ResponderChainUndoRedoActions.redo(_:)), keyEquivalent: "z")
+        let editMenu = NSMenu(title: L10n.tr("Edit", zh: "编辑"))
+        editMenu.addItem(NSMenuItem(title: L10n.tr("Undo", zh: "撤销"), action: #selector(ResponderChainUndoRedoActions.undo(_:)), keyEquivalent: "z"))
+        let redo = NSMenuItem(title: L10n.tr("Redo", zh: "重做"), action: #selector(ResponderChainUndoRedoActions.redo(_:)), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = NSEvent.ModifierFlags([.command, .shift])
         editMenu.addItem(redo)
         editMenu.addItem(NSMenuItem.separator())
-        editMenu.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
-        editMenu.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
-        editMenu.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
-        let pasteAndMatchStyle = NSMenuItem(title: "Paste and Match Style", action: #selector(NSTextView.pasteAsPlainText(_:)), keyEquivalent: "v")
+        editMenu.addItem(NSMenuItem(title: L10n.tr("Cut", zh: "剪切"), action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        editMenu.addItem(NSMenuItem(title: L10n.tr("Copy", zh: "拷贝"), action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        editMenu.addItem(NSMenuItem(title: L10n.tr("Paste", zh: "粘贴"), action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        let pasteAndMatchStyle = NSMenuItem(title: L10n.tr("Paste and Match Style", zh: "粘贴并匹配样式"), action: #selector(NSTextView.pasteAsPlainText(_:)), keyEquivalent: "v")
         pasteAndMatchStyle.keyEquivalentModifierMask = NSEvent.ModifierFlags([.command, .option, .shift])
         editMenu.addItem(pasteAndMatchStyle)
-        editMenu.addItem(NSMenuItem(title: "Delete", action: #selector(NSText.delete(_:)), keyEquivalent: ""))
+        editMenu.addItem(NSMenuItem(title: L10n.tr("Delete", zh: "删除"), action: #selector(NSText.delete(_:)), keyEquivalent: ""))
         editMenu.addItem(NSMenuItem.separator())
-        editMenu.addItem(NSMenuItem(title: "Select All", action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a"))
+        editMenu.addItem(NSMenuItem(title: L10n.tr("Select All", zh: "全选"), action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a"))
         editItem.submenu = editMenu
         mainMenu.addItem(editItem)
 
@@ -993,6 +1040,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func startAutomation(runtime: AutomationRuntime, configuration: UserConfiguration) {
+        L10n.setPreference(configuration.application.language)
         nativeWindowManager.updateTranslationWindowSettings(configuration.translation.nativeWindow)
         fanRuntime.apply(configuration.fans)
         fanRuntime.start()
@@ -1103,7 +1151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         self?.settingsDidSave(configuration)
                     },
                     didFail: { [weak self] error in
-                        self?.showStatusWindow(title: "Settings Error", body: error.localizedDescription)
+                        self?.showStatusWindow(title: L10n.tr("Settings Error", zh: "设置错误"), body: error.localizedDescription)
                     }
                 )
                 controller.fanRuntime = fanRuntime
@@ -1115,7 +1163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         } catch {
-            showStatusWindow(title: "Settings Error", body: error.localizedDescription)
+            showStatusWindow(title: L10n.tr("Settings Error", zh: "设置错误"), body: error.localizedDescription)
         }
     }
 
@@ -1141,9 +1189,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 configuration: result.configuration,
                 configURL: result.configURL
             )
-            showStatusWindow(title: "TSMacTools", body: "Configuration reloaded from \(result.configURL.path)")
+            showStatusWindow(
+                title: "TSMacTools",
+                body: L10n.format("Configuration reloaded from %@", zh: "已从 %@ 重新加载配置", result.configURL.path)
+            )
         } catch {
-            showStatusWindow(title: "Reload Error", body: error.localizedDescription)
+            showStatusWindow(title: L10n.tr("Reload Error", zh: "重载失败"), body: error.localizedDescription)
         }
     }
 
@@ -1170,6 +1221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func applyAutomationChange(from previous: UserConfiguration, to configuration: UserConfiguration) {
+        L10n.setPreference(configuration.application.language)
         nativeWindowManager.updateTranslationWindowSettings(configuration.translation.nativeWindow)
         fanRuntime.apply(configuration.fans)
 

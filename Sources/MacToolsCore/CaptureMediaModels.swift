@@ -16,9 +16,9 @@ public struct CaptureMediaSettings: Equatable, Codable, Sendable {
 
         public var displayName: String {
             switch self {
-            case .energy: "Energy (<=1280)"
-            case .balanced: "Balanced (<=1920)"
-            case .native: "Native"
+            case .energy: L10n.tr("Energy (<=1280)", zh: "节能 (<=1280)")
+            case .balanced: L10n.tr("Balanced (<=1920)", zh: "均衡 (<=1920)")
+            case .native: L10n.tr("Native", zh: "原生分辨率")
             }
         }
 
@@ -161,13 +161,13 @@ public enum CaptureAnnotationTool: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .select: "Select"
-        case .arrow: "Arrow"
-        case .rectangle: "Box"
-        case .ellipse: "Circle"
-        case .mosaic: "Mosaic"
-        case .sequence: "Sequence"
-        case .text: "Text"
+        case .select: L10n.tr("Select", zh: "选择")
+        case .arrow: L10n.tr("Arrow", zh: "箭头")
+        case .rectangle: L10n.tr("Box", zh: "矩形")
+        case .ellipse: L10n.tr("Circle", zh: "椭圆")
+        case .mosaic: L10n.tr("Mosaic", zh: "马赛克")
+        case .sequence: L10n.tr("Sequence", zh: "序号")
+        case .text: L10n.tr("Text", zh: "文字")
         }
     }
 }

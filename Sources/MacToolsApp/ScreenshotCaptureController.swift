@@ -28,7 +28,7 @@ final class ScreenshotCaptureController {
 
         let displays = NSScreen.screens
         guard !displays.isEmpty else {
-            onStatus?("Screenshot", "No displays are available.")
+            onStatus?(L10n.tr("Screenshot", zh: "截图"), L10n.tr("No displays are available.", zh: "未找到可用显示器。"))
             return
         }
 
@@ -96,12 +96,12 @@ final class ScreenshotCaptureController {
             }
 
             if let savedURL {
-                onStatus?("Screenshot Saved", savedURL.path)
+                onStatus?(L10n.tr("Screenshot Saved", zh: "截图已保存"), savedURL.path)
             } else if result.copyOnly || settings.copyScreenshotToClipboard {
-                onStatus?("Screenshot Copied", "Image copied to the clipboard.")
+                onStatus?(L10n.tr("Screenshot Copied", zh: "截图已复制"), L10n.tr("Image copied to the clipboard.", zh: "图片已复制到剪贴板。"))
             }
         } catch {
-            onStatus?("Screenshot Error", error.localizedDescription)
+            onStatus?(L10n.tr("Screenshot Error", zh: "截图错误"), error.localizedDescription)
         }
     }
 
@@ -176,17 +176,17 @@ final class ScreenshotCaptureController {
 
     private func remindScreenRecordingAuthorization(promptAlreadyShown: Bool) {
         let alert = NSAlert()
-        alert.messageText = "Screen Recording Permission Required"
+        alert.messageText = L10n.tr("Screen Recording Permission Required", zh: "需要“屏幕录制”权限")
         alert.informativeText = ScreenRecordingPermission.authorizationGuidance
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Open System Settings")
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: L10n.tr("Open System Settings", zh: "打开系统设置"))
+        alert.addButton(withTitle: L10n.tr("OK", zh: "好"))
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
             openScreenRecordingSettings()
         }
         onStatus?(
-            "Screen Recording Permission Required",
+            L10n.tr("Screen Recording Permission Required", zh: "需要“屏幕录制”权限"),
             ScreenRecordingPermission.authorizationGuidance
         )
         _ = promptAlreadyShown
@@ -1058,10 +1058,10 @@ private final class ScreenshotAnnotationToolbar: NSView {
         stack.addArrangedSubview(summaryLabel)
         updateAdjustmentSummary(tool: selectedTool, lineWidth: lineWidth, fontSize: fontSize, blurRadius: blurRadius)
 
-        stack.addArrangedSubview(actionButton("Undo", #selector(undoShot)))
-        stack.addArrangedSubview(actionButton("Copy", #selector(copyShot)))
-        stack.addArrangedSubview(actionButton("Save", #selector(saveShot)))
-        stack.addArrangedSubview(actionButton("Cancel", #selector(cancelShot)))
+        stack.addArrangedSubview(actionButton(L10n.tr("Undo", zh: "撤销"), #selector(undoShot)))
+        stack.addArrangedSubview(actionButton(L10n.tr("Copy", zh: "复制"), #selector(copyShot)))
+        stack.addArrangedSubview(actionButton(L10n.tr("Save", zh: "保存"), #selector(saveShot)))
+        stack.addArrangedSubview(actionButton(L10n.tr("Cancel", zh: "取消"), #selector(cancelShot)))
     }
 
     @available(*, unavailable)
@@ -1077,13 +1077,13 @@ private final class ScreenshotAnnotationToolbar: NSView {
     ) {
         switch tool {
         case .mosaic:
-            summaryLabel.stringValue = String(format: "Blur %.0f  (scroll)", blurRadius)
+            summaryLabel.stringValue = L10n.format("Blur %.0f  (scroll)", zh: "模糊 %.0f（滚轮调节）", blurRadius)
         case .text:
-            summaryLabel.stringValue = String(format: "Text %.0fpt  (scroll)", fontSize)
+            summaryLabel.stringValue = L10n.format("Text %.0fpt  (scroll)", zh: "字号 %.0fpt（滚轮调节）", fontSize)
         case .select:
-            summaryLabel.stringValue = "Select / resize"
+            summaryLabel.stringValue = L10n.tr("Select / resize", zh: "选择 / 调整区域")
         default:
-            summaryLabel.stringValue = String(format: "Size %.0f  (scroll)", lineWidth)
+            summaryLabel.stringValue = L10n.format("Size %.0f  (scroll)", zh: "粗细 %.0f（滚轮调节）", lineWidth)
         }
     }
 

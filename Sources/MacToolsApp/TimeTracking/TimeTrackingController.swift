@@ -18,12 +18,12 @@ enum TimeTrackingPage: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .today: "Today"
-        case .pomodoro: "Pomodoro & Timer"
-        case .reports: "Reports"
-        case .review: "Review"
-        case .categories: "Categories"
-        case .rules: "Rules"
+        case .today: L10n.tr("Today", zh: "今日")
+        case .pomodoro: L10n.tr("Pomodoro & Timer", zh: "番茄钟与计时器")
+        case .reports: L10n.tr("Reports", zh: "统计报告")
+        case .review: L10n.tr("Review", zh: "待审核")
+        case .categories: L10n.tr("Categories", zh: "分类")
+        case .rules: L10n.tr("Rules", zh: "规则")
         }
     }
 
@@ -152,6 +152,7 @@ final class TimeTrackingController: NSObject, NSWindowDelegate {
     var selectedDay: Date = Calendar.current.startOfDay(for: .now)
     var accessibilityGranted: Bool = TrackingSystemProbe.isAccessibilityTrusted
     var notificationPermission: TrackingNotificationPermission?
+    var languageRevision: Int = 0
 
     @ObservationIgnored var onStatusBarStateChange: ((String?) -> Void)?
     @ObservationIgnored var onOpenSettings: (() -> Void)?
@@ -161,6 +162,7 @@ final class TimeTrackingController: NSObject, NSWindowDelegate {
     @ObservationIgnored private let workHours: WorkHoursMonitor
     @ObservationIgnored private let overlays = TimeTrackingOverlayController()
     @ObservationIgnored private var dashboardWindow: NSWindow?
+    @ObservationIgnored private var languageObserver: NSObjectProtocol?
 
     init(inMemory: Bool = false) {
         let prefs = TimeTrackingPreferences()
@@ -222,12 +224,18 @@ final class TimeTrackingController: NSObject, NSWindowDelegate {
         let metrics = DayMetrics.compute(samples, categories: classifier.categoryLookup, config: scoreConfig)
         let tracked = TrackingFormat.duration(metrics.trackedTime)
         if let current = tracker.current, let cat = tracker.currentCategory {
-            return "Today: \(tracked) · \(cat.displayName) (\(current.domain ?? current.appName))"
+            return L10n.format(
+                "Today: %@ · %@ (%@)",
+                zh: "今日：%@ · %@（%@）",
+                tracked,
+                cat.displayName,
+                current.domain ?? current.appName
+            )
         }
         if preferences.trackingPaused {
-            return "Today: \(tracked) · Paused"
+            return L10n.format("Today: %@ · Paused", zh: "今日：%@ · 已暂停", tracked)
         }
-        return "Today: \(tracked)"
+        return L10n.format("Today: %@", zh: "今日：%@", tracked)
     }
 
     func statusBarTimerText() -> String? {
@@ -261,7 +269,7 @@ final class TimeTrackingController: NSObject, NSWindowDelegate {
                 .modelContainer(container)
             let hosting = NSHostingController(rootView: rootView)
             let window = NSWindow(contentViewController: hosting)
-            window.title = "TSMacTools — Time Tracker"
+            window.title = L10n.tr("TSMacTools — Time Tracker", zh: "TSMacTools — 时间追踪")
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             window.setContentSize(NSSize(width: 980, height: 680))
             window.contentMinSize = NSSize(width: 820, height: 540)
@@ -438,25 +446,43 @@ final class TimeTrackingController: NSObject, NSWindowDelegate {
             guard summary.completed else { return }
             switch summary.kind {
             case .breakTime:
-                notifier.post(.sessionEnded, title: "Break is over", body: "Ready to get back to work?")
+                notifier.post(
+                    .sessionEnded,
+                    title: L10n.tr("Break is over", zh: "休息结束"),
+                    body: L10n.tr("Ready to get back to work?", zh: "准备好回到工作状态了吗？")
+                )
             case .timer:
-                let title = summary.label ?? "Timer"
-                notifier.post(.sessionEnded, title: "\(title) finished", body: "Your countdown timer is complete.")
+                let title = summary.label ?? L10n.tr("Timer", zh: "计时器")
+                notifier.post(
+                    .sessionEnded,
+                    title: L10n.format("%@ finished", zh: "%@ 已结束", title),
+                    body: L10n.tr("Your countdown timer is complete.", zh: "倒计时已完成。")
+                )
             case .pomodoro:
                 if summary.pomodoroPhase?.isBreak == true {
-                    notifier.post(.sessionEnded, title: "Pomodoro break complete", body: "Time for the next focus cycle.")
+                    notifier.post(
+                        .sessionEnded,
+                        title: L10n.tr("Pomodoro break complete", zh: "番茄钟休息结束"),
+                        body: L10n.tr("Time for the next focus cycle.", zh: "开始下一轮专注周期吧。")
+                    )
                 } else {
-                    var body = "Focus cycle complete."
-                    if let score = summary.score { body += " Focus Score \(score.value) (\(score.label))." }
-                    notifier.post(.sessionEnded, title: "Pomodoro complete", body: body)
+                    var body = L10n.tr("Focus cycle complete.", zh: "专注周期已完成。")
+                    if let score = summary.score {
+                        body += L10n.format(" Focus Score %d (%@).", zh: " 专注评分 %d（%@）。", score.value, score.label)
+                    }
+                    notifier.post(.sessionEnded, title: L10n.tr("Pomodoro complete", zh: "番茄钟完成"), body: body)
                 }
             case .focus, .meeting:
-                var body = "\(summary.kind.title) session complete."
-                if let score = summary.score { body += " Focus Score \(score.value) (\(score.label))." }
-                if summary.distractions > 0 {
-                    body += summary.distractions == 1 ? " 1 distraction." : " \(summary.distractions) distractions."
+                var body = L10n.format("%@ session complete.", zh: "%@会话已完成。", summary.kind.title)
+                if let score = summary.score {
+                    body += L10n.format(" Focus Score %d (%@).", zh: " 专注评分 %d（%@）。", score.value, score.label)
                 }
-                notifier.post(.sessionEnded, title: "Session complete", body: body)
+                if summary.distractions > 0 {
+                    body += summary.distractions == 1
+                        ? L10n.tr(" 1 distraction.", zh: " 分心 1 次。")
+                        : L10n.format(" %d distractions.", zh: " 分心 %d 次。", summary.distractions)
+                }
+                notifier.post(.sessionEnded, title: L10n.tr("Session complete", zh: "会话完成"), body: body)
             }
         }
 
@@ -482,6 +508,18 @@ final class TimeTrackingController: NSObject, NSWindowDelegate {
             case .snooze: breakReminder.snooze()
             case .backToWork: distractionGuard.backToWork()
             case .notADistraction: distractionGuard.notADistraction()
+            }
+        }
+
+        languageObserver = NotificationCenter.default.addObserver(
+            forName: .macToolsLanguageDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.languageRevision += 1
+                self.dashboardWindow?.title = L10n.tr("TSMacTools — Time Tracker", zh: "TSMacTools — 时间追踪")
             }
         }
     }

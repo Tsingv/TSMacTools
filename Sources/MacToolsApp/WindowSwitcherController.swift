@@ -3283,7 +3283,7 @@ final class WindowSwitcherController {
     private func showStatus(_ message: String) {
         runtime.handle(.showWindow(
             id: NativeWindowID("window-switcher-status"),
-            content: NativeWindowContent(title: "Window Switcher", body: .plainText(message))
+            content: NativeWindowContent(title: L10n.tr("Window Switcher", zh: "窗口切换器"), body: .plainText(message))
         ))
     }
 

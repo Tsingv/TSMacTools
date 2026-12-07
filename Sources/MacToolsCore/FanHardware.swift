@@ -5,11 +5,11 @@ public enum SMCError: Error, LocalizedError {
     case unavailable, invalid(String), operation(String), transport(Int32), firmware(UInt8)
     public var errorDescription: String? {
         switch self {
-        case .unavailable: return "AppleSMC is unavailable or inaccessible."
-        case let .invalid(value): return "Unsupported SMC value: \(value)"
+        case .unavailable: return L10n.tr("AppleSMC is unavailable or inaccessible.", zh: "AppleSMC 不可用或无法访问。")
+        case let .invalid(value): return L10n.format("Unsupported SMC value: %@", zh: "不支持的 SMC 数值：%@", value)
         case let .operation(message): return message
-        case let .transport(code): return "SMC transport failed: \(code)"
-        case let .firmware(code): return "SMC firmware rejected request: \(code)"
+        case let .transport(code): return L10n.format("SMC transport failed: %d", zh: "SMC 通信失败：%d", code)
+        case let .firmware(code): return L10n.format("SMC firmware rejected request: %d", zh: "SMC 固件拒绝请求：%d", Int(code))
         }
     }
 }

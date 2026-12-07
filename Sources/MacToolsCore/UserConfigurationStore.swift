@@ -352,9 +352,15 @@ private enum UserConfigurationUpdateError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .coordinationDidNotRun:
-            "The configuration file could not be coordinated for writing."
+            L10n.tr(
+                "The configuration file could not be coordinated for writing.",
+                zh: "无法协调配置文件进行写入。"
+            )
         case .concurrentModification:
-            "The configuration changed repeatedly while Settings was saving. Reload it and try again."
+            L10n.tr(
+                "The configuration changed repeatedly while Settings was saving. Reload it and try again.",
+                zh: "设置在保存期间配置文件被多次修改，请重新加载后再试。"
+            )
         }
     }
 }

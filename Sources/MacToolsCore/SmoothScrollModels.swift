@@ -9,21 +9,21 @@ public enum ScrollPreset: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .precise: "Precise"
-        case .balanced: "Balanced"
-        case .fluid: "Fluid"
-        case .glide: "Glide"
-        case .custom: "Custom"
+        case .precise: L10n.tr("Precise", zh: "精准")
+        case .balanced: L10n.tr("Balanced", zh: "均衡")
+        case .fluid: L10n.tr("Fluid", zh: "流畅")
+        case .glide: L10n.tr("Glide", zh: "顺滑惯性")
+        case .custom: L10n.tr("Custom", zh: "自定义")
         }
     }
 
     public var summary: String {
         switch self {
-        case .precise: "Short, controlled movement for documents and code."
-        case .balanced: "A responsive everyday curve with a restrained tail."
-        case .fluid: "Softer acceleration and a longer, continuous-feeling tail."
-        case .glide: "Fast travel with the strongest momentum for long pages."
-        case .custom: "Uses the individual values below."
+        case .precise: L10n.tr("Short, controlled movement for documents and code.", zh: "短行程、高控制感，适合文档与代码阅读。")
+        case .balanced: L10n.tr("A responsive everyday curve with a restrained tail.", zh: "响应灵敏、收尾克制的日常曲线。")
+        case .fluid: L10n.tr("Softer acceleration and a longer, continuous-feeling tail.", zh: "更柔和的加速与更长、更连贯的惯性尾段。")
+        case .glide: L10n.tr("Fast travel with the strongest momentum for long pages.", zh: "快速滚动与更强惯性，适合长页面浏览。")
+        case .custom: L10n.tr("Uses the individual values below.", zh: "使用下方的自定义参数。")
         }
     }
 

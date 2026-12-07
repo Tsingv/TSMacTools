@@ -1368,3 +1368,54 @@ extension UserConfigurationStoreTests {
         XCTAssertEqual(first, try JSONDecoder().decode(FanSettings.self, from: JSONEncoder().encode(first)))
     }
 }
+
+final class LocalizationTests: XCTestCase {
+    override func tearDown() {
+        L10n.setOverride(nil)
+        L10n.setPreference(.system)
+        super.tearDown()
+    }
+
+    func testLanguageResolutionFromPreferredLanguages() {
+        XCTAssertEqual(AppLanguage.resolved(from: ["zh-Hans-CN", "en-US"]), .simplifiedChinese)
+        XCTAssertEqual(AppLanguage.resolved(from: ["en-US", "zh-Hans-CN"]), .english)
+        XCTAssertEqual(AppLanguage.resolved(from: ["ja-JP", "zh-CN"]), .simplifiedChinese)
+        XCTAssertEqual(AppLanguage.resolved(from: ["fr-FR", "de-DE"]), .english)
+        XCTAssertEqual(AppLanguage.resolved(from: []), .english)
+    }
+
+    func testLocalizationSwitchingUpdatesCoreDisplayStrings() {
+        L10n.setOverride(.english)
+        XCTAssertEqual(ScrollPreset.balanced.displayName, "Balanced")
+        XCTAssertEqual(CaptureAnnotationTool.mosaic.displayName, "Mosaic")
+        XCTAssertEqual(SessionKind.pomodoro.title, "Pomodoro")
+        XCTAssertEqual(CategoryDefinition.localizedName(forKey: "code", fallback: "Code"), "Code")
+        XCTAssertEqual(L10n.format("%d items", zh: "共 %d 项", 3), "3 items")
+
+        L10n.setOverride(.simplifiedChinese)
+        XCTAssertEqual(ScrollPreset.balanced.displayName, "均衡")
+        XCTAssertEqual(CaptureAnnotationTool.mosaic.displayName, "马赛克")
+        XCTAssertEqual(SessionKind.pomodoro.title, "番茄钟")
+        XCTAssertEqual(CategoryDefinition.localizedName(forKey: "code", fallback: "Code"), "编码")
+        XCTAssertEqual(CategoryDefinition.localizedName(forKey: "custom_key", fallback: "My Custom"), "My Custom")
+        XCTAssertEqual(L10n.format("%d items", zh: "共 %d 项", 3), "共 3 项")
+    }
+
+    func testApplicationLanguageDefaultsToSystemAndRoundTripsInJSONC() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("l10n-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let url = dir.appendingPathComponent("config.jsonc")
+        let store = UserConfigurationStore()
+        let defaults = UserConfiguration.migratedHammerspoonDefault()
+        XCTAssertEqual(defaults.application.language, .system)
+
+        try store.save(defaults, to: url)
+        let updated = try store.update(at: url) { config in
+            config.application.language = .simplifiedChinese
+        }
+        XCTAssertEqual(updated.application.language, .simplifiedChinese)
+        XCTAssertEqual(try store.load(from: url).application.language, .simplifiedChinese)
+    }
+}

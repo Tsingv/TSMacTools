@@ -22,6 +22,7 @@ struct TimeTrackingDashboardView: View {
     }
 
     var body: some View {
+        let _ = controller.languageRevision
         @Bindable var model = controller
         let reviewCount = ReviewList.build(unconfirmedSegments, reviewed: controller.classifier.reviewedKeys).count
 
@@ -66,10 +67,10 @@ struct TimeTrackingDashboardView: View {
                     HStack(spacing: 6) {
                         if !prefs.trackingEnabled || prefs.trackingPaused {
                             Image(systemName: "pause.circle.fill").foregroundStyle(.orange)
-                            Text(prefs.trackingEnabled ? "Paused" : "Disabled").foregroundStyle(.orange)
+                            Text(prefs.trackingEnabled ? L10n.tr("Paused", zh: "已暂停") : L10n.tr("Disabled", zh: "已禁用")).foregroundStyle(.orange)
                         } else {
                             Circle().fill(.green).frame(width: 8, height: 8)
-                            Text("Tracking")
+                            Text(L10n.tr("Tracking", zh: "追踪中"))
                         }
                     }
                     .font(.callout)
@@ -83,7 +84,7 @@ struct TimeTrackingDashboardView: View {
                         Image(systemName: "gearshape")
                     }
                     .buttonStyle(.borderless)
-                    .help("Open Settings")
+                    .help(L10n.tr("Open Settings", zh: "打开设置"))
                 }
             }
             .padding(.horizontal, 14)
@@ -129,15 +130,20 @@ private struct TodayDashboardView: View {
                         Text(TrackingFormat.duration(metrics.trackedTime))
                             .font(.system(size: 36, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                        Text("of \(TrackingFormat.duration(target)) daily target · \(TrackingFormat.percent(metrics.trackedTime / max(target, 1)))")
+                        Text(L10n.format(
+                            "of %@ daily target · %@",
+                            zh: "每日目标 %@ · 已完成 %@",
+                            TrackingFormat.duration(target),
+                            TrackingFormat.percent(metrics.trackedTime / max(target, 1))
+                        ))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         GoalProgressBar(metrics: metrics, target: target)
                         HStack(spacing: 16) {
-                            StatPill(color: .blue, label: "Focus", value: TrackingFormat.duration(metrics.focusTime))
-                            StatPill(color: .teal, label: "Meetings", value: TrackingFormat.duration(metrics.meetingTime))
-                            StatPill(color: .red, label: "Distracted", value: TrackingFormat.duration(metrics.distractingTime))
-                            StatPill(color: .purple, label: "Deep Work", value: TrackingFormat.duration(metrics.deepWorkTime))
+                            StatPill(color: .blue, label: L10n.tr("Focus", zh: "专注"), value: TrackingFormat.duration(metrics.focusTime))
+                            StatPill(color: .teal, label: L10n.tr("Meetings", zh: "会议"), value: TrackingFormat.duration(metrics.meetingTime))
+                            StatPill(color: .red, label: L10n.tr("Distracted", zh: "分心"), value: TrackingFormat.duration(metrics.distractingTime))
+                            StatPill(color: .purple, label: L10n.tr("Deep Work", zh: "深度工作"), value: TrackingFormat.duration(metrics.deepWorkTime))
                         }
                         .padding(.top, 4)
                     }
@@ -157,10 +163,10 @@ private struct TodayDashboardView: View {
 
                 // Parallel Work Streams
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Work Streams")
+                    Text(L10n.tr("Work Streams", zh: "工作流"))
                         .font(.headline)
                     if entries.isEmpty {
-                        Text("No significant work streams yet (streams appear after 5+ minutes in a category).")
+                        Text(L10n.tr("No significant work streams yet (streams appear after 5+ minutes in a category).", zh: "暂无主要工作流（单一分类累计 5 分钟以上后显示）。"))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 8)
@@ -197,7 +203,7 @@ private struct TodayDashboardView: View {
                 // Top Categories Breakdown
                 if !metrics.byCategory.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Categories")
+                        Text(L10n.tr("Categories", zh: "分类统计"))
                             .font(.headline)
                         let sortedCats = metrics.byCategory.sorted { $0.value > $1.value }.prefix(8)
                         ForEach(Array(sortedCats), id: \.key) { key, duration in
@@ -228,10 +234,10 @@ private struct TodayDashboardView: View {
 
                 // Activity Log
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Activity Log")
+                    Text(L10n.tr("Activity Log", zh: "活动日志"))
                         .font(.headline)
                     if blocks.isEmpty {
-                        Text("No activity recorded for this day.")
+                        Text(L10n.tr("No activity recorded for this day.", zh: "当日暂无活动记录。"))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 8)
@@ -271,7 +277,7 @@ private struct TodayDashboardView: View {
     private func dayHeader(isToday: Bool) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(isToday ? "Today" : day.formatted(date: .abbreviated, time: .omitted))
+                Text(isToday ? L10n.tr("Today", zh: "今日") : day.formatted(date: .abbreviated, time: .omitted))
                     .font(.title.weight(.bold))
                 Text(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                     .font(.callout)
@@ -286,7 +292,7 @@ private struct TodayDashboardView: View {
                 } label: {
                     Image(systemName: "chevron.left")
                 }
-                Button("Today") {
+                Button(L10n.tr("Today", zh: "今日")) {
                     controller.selectedDay = Calendar.current.startOfDay(for: .now)
                 }
                 .disabled(isToday)
@@ -315,14 +321,16 @@ private struct CurrentActivityBanner: View {
                     .frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ctx.domain ?? ctx.appName).font(.callout.weight(.medium)).lineLimit(1)
-                    Text(ctx.title ?? "Active now").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(ctx.title ?? L10n.tr("Active now", zh: "当前活跃")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 CategoryPill(category: cat)
             } else {
                 Image(systemName: controller.preferences.trackingPaused ? "pause.circle" : "moon.zzz")
                     .font(.title2).foregroundStyle(.secondary)
-                Text(controller.preferences.trackingPaused ? "Tracking paused" : "Away / TSMacTools focused")
+                Text(controller.preferences.trackingPaused
+                     ? L10n.tr("Tracking paused", zh: "追踪已暂停")
+                     : L10n.tr("Away / TSMacTools focused", zh: "离开 / TSMacTools 在前台"))
                     .font(.callout).foregroundStyle(.secondary)
                 Spacer()
             }
@@ -346,25 +354,25 @@ private struct QuickSessionStrip: View {
                         .font(.title3.weight(.semibold).monospacedDigit())
                 }
                 Spacer()
-                Button(active.isPaused ? "Resume" : "Pause") { controller.sessions.togglePause() }
-                Button("+5m") { controller.sessions.extend(minutes: 5) }
-                Button("Stop") { controller.sessions.stop() }.buttonStyle(.borderedProminent)
+                Button(active.isPaused ? L10n.tr("Resume", zh: "继续") : L10n.tr("Pause", zh: "暂停")) { controller.sessions.togglePause() }
+                Button(L10n.tr("+5m", zh: "+5分钟")) { controller.sessions.extend(minutes: 5) }
+                Button(L10n.tr("Stop", zh: "停止")) { controller.sessions.stop() }.buttonStyle(.borderedProminent)
             } else {
                 Button {
                     controller.sessions.startPomodoro()
                 } label: {
-                    Label("Pomodoro", systemImage: "timer")
+                    Label(L10n.tr("Pomodoro", zh: "番茄钟"), systemImage: "timer")
                 }
                 .buttonStyle(.borderedProminent)
                 Button {
                     controller.sessions.start(.focus)
                 } label: {
-                    Label("Focus", systemImage: "scope")
+                    Label(L10n.tr("Focus", zh: "专注"), systemImage: "scope")
                 }
                 Button {
                     controller.sessions.start(.breakTime)
                 } label: {
-                    Label("Break", systemImage: "cup.and.saucer")
+                    Label(L10n.tr("Break", zh: "休息"), systemImage: "cup.and.saucer")
                 }
             }
         }
@@ -386,7 +394,7 @@ private struct PomodoroAndTimerView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Pomodoro & Timers")
+                Text(L10n.tr("Pomodoro & Timers", zh: "番茄钟与计时器"))
                     .font(.title.weight(.bold))
 
                 // Active Timer / Pomodoro Hero
@@ -403,7 +411,7 @@ private struct PomodoroAndTimerView: View {
 
                 // Quick Sessions (Focus / Meeting / Break)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Timed Sessions")
+                    Text(L10n.tr("Timed Sessions", zh: "定时会话"))
                         .font(.headline)
                     HStack(spacing: 12) {
                         ForEach(SessionKind.quickCases) { kind in
@@ -414,25 +422,25 @@ private struct PomodoroAndTimerView: View {
 
                 // Custom Countdown Timer
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Custom Countdown Timer")
+                    Text(L10n.tr("Custom Countdown Timer", zh: "自定义倒计时"))
                         .font(.headline)
                     HStack(spacing: 8) {
                         ForEach([1, 3, 5, 10, 15, 20, 30, 45, 60], id: \.self) { mins in
-                            Button("\(mins)m") {
-                                controller.sessions.startTimer(minutes: mins, label: "\(mins)m Timer")
+                            Button(L10n.format("%dm", zh: "%d分钟", mins)) {
+                                controller.sessions.startTimer(minutes: mins, label: L10n.format("%dm Timer", zh: "%d 分钟计时器", mins))
                             }
                             .buttonStyle(.bordered)
                         }
                     }
                     HStack(spacing: 12) {
-                        TextField("Label (optional)", text: $customLabel)
+                        TextField(L10n.tr("Label (optional)", zh: "标签（可选）"), text: $customLabel)
                             .textFieldStyle(.roundedBorder)
                             .frame(maxWidth: 220)
-                        Stepper("Min: \(customMinutes)", value: $customMinutes, in: 0...240)
+                        Stepper(L10n.format("Min: %d", zh: "分：%d", customMinutes), value: $customMinutes, in: 0...240)
                             .frame(width: 130)
-                        Stepper("Sec: \(customSeconds)", value: $customSeconds, in: 0...59, step: 5)
+                        Stepper(L10n.format("Sec: %d", zh: "秒：%d", customSeconds), value: $customSeconds, in: 0...59, step: 5)
                             .frame(width: 130)
-                        Button("Start Timer") {
+                        Button(L10n.tr("Start Timer", zh: "开始计时")) {
                             controller.sessions.startTimer(
                                 minutes: customMinutes,
                                 seconds: customSeconds,
@@ -448,10 +456,10 @@ private struct PomodoroAndTimerView: View {
 
                 // Recent Sessions History
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Recent Sessions")
+                    Text(L10n.tr("Recent Sessions", zh: "最近会话"))
                         .font(.headline)
                     if records.isEmpty {
-                        Text("Completed Pomodoro, Focus, Meeting, Break, and Timer sessions appear here.")
+                        Text(L10n.tr("Completed Pomodoro, Focus, Meeting, Break, and Timer sessions appear here.", zh: "已完成的番茄钟、专注、会议、休息与计时器记录将显示在这里。"))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     } else {
@@ -468,7 +476,7 @@ private struct PomodoroAndTimerView: View {
                                 }
                                 Spacer()
                                 if let score = record.focusScore {
-                                    Text("Score \(score)")
+                                    Text(L10n.format("Score %d", zh: "评分 %d", score))
                                         .font(.caption.weight(.medium))
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
@@ -500,7 +508,7 @@ private struct PomodoroAndTimerView: View {
                     Text("\(prefs.pomodoroWorkMinutes):00")
                         .font(.system(size: 32, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                    Text("Pomodoro")
+                    Text(L10n.tr("Pomodoro", zh: "番茄钟"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -508,26 +516,33 @@ private struct PomodoroAndTimerView: View {
             .frame(width: 140, height: 140)
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Pomodoro Focus Cycle")
+                Text(L10n.tr("Pomodoro Focus Cycle", zh: "番茄钟专注周期"))
                     .font(.title3.weight(.semibold))
-                Text("\(prefs.pomodoroWorkMinutes)m focus · \(prefs.pomodoroShortBreakMinutes)m short break · \(prefs.pomodoroLongBreakMinutes)m long break every \(prefs.pomodoroCyclesBeforeLongBreak) cycles")
+                Text(L10n.format(
+                    "%dm focus · %dm short break · %dm long break every %d cycles",
+                    zh: "%d 分钟专注 · %d 分钟短休息 · %d 分钟长休息（每 %d 轮）",
+                    prefs.pomodoroWorkMinutes,
+                    prefs.pomodoroShortBreakMinutes,
+                    prefs.pomodoroLongBreakMinutes,
+                    prefs.pomodoroCyclesBeforeLongBreak
+                ))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     Button {
                         controller.sessions.startPomodoro(phase: .work)
                     } label: {
-                        Label("Start Pomodoro", systemImage: "play.fill")
+                        Label(L10n.tr("Start Pomodoro", zh: "开始番茄钟"), systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
 
-                    Button("Short Break (\(prefs.pomodoroShortBreakMinutes)m)") {
+                    Button(L10n.format("Short Break (%dm)", zh: "短休息（%d 分钟）", prefs.pomodoroShortBreakMinutes)) {
                         controller.sessions.startPomodoro(phase: .shortBreak)
                     }
                     .controlSize(.large)
 
-                    Button("Long Break (\(prefs.pomodoroLongBreakMinutes)m)") {
+                    Button(L10n.format("Long Break (%dm)", zh: "长休息（%d 分钟）", prefs.pomodoroLongBreakMinutes)) {
                         controller.sessions.startPomodoro(phase: .longBreak)
                     }
                     .controlSize(.large)
@@ -560,7 +575,7 @@ private struct ActiveTimerHeroCard: View {
                     Text(TrackingFormat.countdown(remaining))
                         .font(.system(size: 32, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                    Text(session.isPaused ? "Paused" : session.kind.title)
+                    Text(session.isPaused ? L10n.tr("Paused", zh: "已暂停") : session.kind.title)
                         .font(.caption)
                         .foregroundStyle(session.isPaused ? .orange : .secondary)
                 }
@@ -577,31 +592,31 @@ private struct ActiveTimerHeroCard: View {
                                 .fill(idx <= pomo.currentCycle ? Color.accentColor : Color.secondary.opacity(0.25))
                                 .frame(width: 10, height: 10)
                         }
-                        Text("Cycle \(pomo.currentCycle) of \(pomo.totalCycles)")
+                        Text(L10n.format("Cycle %d of %d", zh: "第 %d / %d 轮", pomo.currentCycle, pomo.totalCycles))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
                 HStack(spacing: 10) {
-                    Button(session.isPaused ? "Resume" : "Pause") {
+                    Button(session.isPaused ? L10n.tr("Resume", zh: "继续") : L10n.tr("Pause", zh: "暂停")) {
                         controller.sessions.togglePause()
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
 
-                    Button("+5 min") {
+                    Button(L10n.tr("+5 min", zh: "+5 分钟")) {
                         controller.sessions.extend(minutes: 5)
                     }
                     .controlSize(.large)
 
                     if session.pomodoro != nil {
-                        Button("Skip Phase") {
+                        Button(L10n.tr("Skip Phase", zh: "跳过阶段")) {
                             controller.sessions.skipPomodoroPhase()
                         }
                         .controlSize(.large)
                     }
 
-                    Button("Stop") {
+                    Button(L10n.tr("Stop", zh: "停止")) {
                         controller.sessions.stop()
                     }
                     .controlSize(.large)
@@ -627,13 +642,13 @@ private struct QuickSessionTile: View {
                 .foregroundStyle(Color.accentColor)
             Text(kind.title).font(.headline)
             HStack(spacing: 6) {
-                Button("Start \(mins)m") {
+                Button(L10n.format("Start %dm", zh: "开始 %d 分钟", mins)) {
                     controller.sessions.start(kind, minutes: mins)
                 }
                 .buttonStyle(.borderedProminent)
                 Menu {
                     ForEach(SessionEngine.presetMinutes, id: \.self) { preset in
-                        Button("\(preset) min") { controller.sessions.start(kind, minutes: preset) }
+                        Button(L10n.format("%d min", zh: "%d 分钟", preset)) { controller.sessions.start(kind, minutes: preset) }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -656,7 +671,7 @@ private struct SessionSummaryBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("\(summary.kind.title) completed · \(TrackingFormat.duration(summary.end.timeIntervalSince(summary.start)))")
+                Text(L10n.format("%@ completed · %@", zh: "%@ 已完成 · %@", summary.kind.title, TrackingFormat.duration(summary.end.timeIntervalSince(summary.start))))
                     .font(.headline)
                 Spacer()
                 Button { controller.sessions.dismissSummary() } label: { Image(systemName: "xmark") }
@@ -668,15 +683,17 @@ private struct SessionSummaryBanner: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     if let pct = summary.focusPercent {
-                        Text("Focused \(TrackingFormat.percent(pct)) of the time")
+                        Text(L10n.format("Focused %@ of the time", zh: "专注占比 %@", TrackingFormat.percent(pct)))
                     }
-                    Text(summary.distractions == 0 ? "No distractions" : "\(summary.distractions) distraction(s)")
+                    Text(summary.distractions == 0
+                         ? L10n.tr("No distractions", zh: "无分心记录")
+                         : L10n.format("%d distraction(s)", zh: "分心 %d 次", summary.distractions))
                         .foregroundStyle(.secondary)
                 }
                 .font(.callout)
             }
             HStack(spacing: 4) {
-                Text("Rate focus:").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.tr("Rate focus:", zh: "专注自评：")).font(.caption).foregroundStyle(.secondary)
                 ForEach(1...10, id: \.self) { value in
                     Button("\(value)") {
                         rating = value
@@ -696,12 +713,20 @@ private struct SessionSummaryBanner: View {
 // MARK: - Reports View
 
 private enum ReportRange: String, CaseIterable, Identifiable {
-    case week = "7 Days"
-    case month = "30 Days"
-    case quarter = "90 Days"
-    case all = "All Time"
+    case week
+    case month
+    case quarter
+    case all
 
     var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .week: L10n.tr("7 Days", zh: "7 天")
+        case .month: L10n.tr("30 Days", zh: "30 天")
+        case .quarter: L10n.tr("90 Days", zh: "90 天")
+        case .all: L10n.tr("All Time", zh: "全部")
+        }
+    }
     var days: Int? {
         switch self {
         case .week: 7
@@ -737,10 +762,10 @@ private struct ReportsDashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack {
-                    Text("Reports").font(.title.weight(.bold))
+                    Text(L10n.tr("Reports", zh: "统计报告")).font(.title.weight(.bold))
                     Spacer()
-                    Picker("Range", selection: $range) {
-                        ForEach(ReportRange.allCases) { r in Text(r.rawValue).tag(r) }
+                    Picker(L10n.tr("Range", zh: "范围"), selection: $range) {
+                        ForEach(ReportRange.allCases) { r in Text(r.title).tag(r) }
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 300)
@@ -748,17 +773,17 @@ private struct ReportsDashboardView: View {
 
                 // Summary KPIs
                 HStack(spacing: 12) {
-                    KPICard(title: "Total Tracked", value: TrackingFormat.duration(metrics.trackedTime), color: .primary)
-                    KPICard(title: "Focus Time", value: TrackingFormat.duration(metrics.focusTime), color: .blue)
-                    KPICard(title: "Meetings", value: TrackingFormat.duration(metrics.meetingTime), color: .teal)
-                    KPICard(title: "Distracted", value: TrackingFormat.duration(metrics.distractingTime), color: .red)
+                    KPICard(title: L10n.tr("Total Tracked", zh: "总追踪时长"), value: TrackingFormat.duration(metrics.trackedTime), color: .primary)
+                    KPICard(title: L10n.tr("Focus Time", zh: "专注时长"), value: TrackingFormat.duration(metrics.focusTime), color: .blue)
+                    KPICard(title: L10n.tr("Meetings", zh: "会议时长"), value: TrackingFormat.duration(metrics.meetingTime), color: .teal)
+                    KPICard(title: L10n.tr("Distracted", zh: "分心时长"), value: TrackingFormat.duration(metrics.distractingTime), color: .red)
                 }
 
                 // Daily Hours Chart
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Daily Tracked & Focus Hours").font(.headline)
+                    Text(L10n.tr("Daily Tracked & Focus Hours", zh: "每日追踪与专注小时数")).font(.headline)
                     if dailyPoints.isEmpty {
-                        Text("No data in this range yet.").font(.callout).foregroundStyle(.secondary).padding(.vertical, 24)
+                        Text(L10n.tr("No data in this range yet.", zh: "该时间范围内暂无数据。")).font(.callout).foregroundStyle(.secondary).padding(.vertical, 24)
                     } else {
                         Chart {
                             ForEach(dailyPoints, id: \.day) { point in
@@ -774,7 +799,7 @@ private struct ReportsDashboardView: View {
                                 .foregroundStyle(Color.blue.gradient)
                             }
                         }
-                        .chartYAxisLabel("Hours")
+                        .chartYAxisLabel(L10n.tr("Hours", zh: "小时"))
                         .frame(height: 220)
                     }
                 }
@@ -783,8 +808,8 @@ private struct ReportsDashboardView: View {
 
                 // Top Apps & Domains
                 HStack(alignment: .top, spacing: 14) {
-                    TopBreakdownCard(title: "Top Apps", items: Array(metrics.byApp.sorted { $0.value > $1.value }.prefix(10)))
-                    TopBreakdownCard(title: "Top Websites", items: Array(metrics.byDomain.sorted { $0.value > $1.value }.prefix(10)))
+                    TopBreakdownCard(title: L10n.tr("Top Apps", zh: "常用应用"), items: Array(metrics.byApp.sorted { $0.value > $1.value }.prefix(10)))
+                    TopBreakdownCard(title: L10n.tr("Top Websites", zh: "常访网站"), items: Array(metrics.byDomain.sorted { $0.value > $1.value }.prefix(10)))
                 }
             }
             .padding(24)
@@ -816,7 +841,7 @@ private struct TopBreakdownCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.headline)
             if items.isEmpty {
-                Text("None yet").font(.callout).foregroundStyle(.secondary)
+                Text(L10n.tr("None yet", zh: "暂无记录")).font(.callout).foregroundStyle(.secondary)
             } else {
                 ForEach(items, id: \.key) { item in
                     HStack {
@@ -845,12 +870,16 @@ private struct ReviewDashboardView: View {
         let items = ReviewList.build(segments, reviewed: controller.classifier.reviewedKeys)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Review Classifications").font(.title.weight(.bold))
-                Text("Apps and websites without a rule appear here so you can confirm or assign a category.")
+                Text(L10n.tr("Review Classifications", zh: "审核分类")).font(.title.weight(.bold))
+                Text(L10n.tr("Apps and websites without a rule appear here so you can confirm or assign a category.", zh: "尚未匹配规则的应用和网站会显示在此处，供你确认或指定分类。"))
                     .font(.callout).foregroundStyle(.secondary)
 
                 if items.isEmpty {
-                    ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle", description: Text("No unconfirmed apps or websites need review."))
+                    ContentUnavailableView(
+                        L10n.tr("All Caught Up", zh: "已全部审核"),
+                        systemImage: "checkmark.circle",
+                        description: Text(L10n.tr("No unconfirmed apps or websites need review.", zh: "没有待确认的应用或网站。"))
+                    )
                         .padding(.top, 40)
                 } else {
                     ForEach(items) { item in
@@ -876,7 +905,7 @@ private struct ReviewDashboardView: View {
                             }
                             .frame(width: 150)
 
-                            Button("Keep") {
+                            Button(L10n.tr("Keep", zh: "确认")) {
                                 if item.source == .ai {
                                     controller.classifier.markReviewed([item.classificationKey])
                                 } else {
@@ -907,8 +936,8 @@ private struct CategoriesDashboardView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Categories").font(.title.weight(.bold))
-                Text("Configure which categories count as Focus Time, Meetings, Distractions (blocked during focus), or Do Not Track.")
+                Text(L10n.tr("Categories", zh: "分类管理")).font(.title.weight(.bold))
+                Text(L10n.tr("Configure which categories count as Focus Time, Meetings, Distractions (blocked during focus), or Do Not Track.", zh: "设置各分类是否计入专注时长、会议时长、分心项（专注期间屏蔽）或不追踪。"))
                     .font(.callout).foregroundStyle(.secondary)
 
                 ForEach(controller.classifier.categories) { cat in
@@ -921,13 +950,13 @@ private struct CategoriesDashboardView: View {
                             }
                         }
                         Spacer()
-                        Toggle("Focus", isOn: binding(for: cat, \.isFocusTime))
+                        Toggle(L10n.tr("Focus", zh: "专注"), isOn: binding(for: cat, \.isFocusTime))
                             .toggleStyle(.checkbox)
-                        Toggle("Meeting", isOn: binding(for: cat, \.isMeeting))
+                        Toggle(L10n.tr("Meeting", zh: "会议"), isOn: binding(for: cat, \.isMeeting))
                             .toggleStyle(.checkbox)
-                        Toggle("Block", isOn: binding(for: cat, \.blockInFocus))
+                        Toggle(L10n.tr("Block", zh: "屏蔽"), isOn: binding(for: cat, \.blockInFocus))
                             .toggleStyle(.checkbox)
-                        Toggle("Ignore", isOn: binding(for: cat, \.isDoNotTrack))
+                        Toggle(L10n.tr("Ignore", zh: "忽略"), isOn: binding(for: cat, \.isDoNotTrack))
                             .toggleStyle(.checkbox)
                     }
                     .padding(10)
@@ -961,24 +990,24 @@ private struct RulesDashboardView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Classification Rules").font(.title.weight(.bold))
-                Text("User rules override built-in rules and AI classifications, and immediately reclassify matching past activity.")
+                Text(L10n.tr("Classification Rules", zh: "分类规则")).font(.title.weight(.bold))
+                Text(L10n.tr("User rules override built-in rules and AI classifications, and immediately reclassify matching past activity.", zh: "自定义规则会覆盖内置规则和 AI 分类，并立即重新归类匹配的历史活动。"))
                     .font(.callout).foregroundStyle(.secondary)
 
                 HStack(spacing: 10) {
-                    Picker("Match", selection: $field) {
+                    Picker(L10n.tr("Match", zh: "匹配方式"), selection: $field) {
                         ForEach(RuleField.allCases) { f in Text(f.title).tag(f) }
                     }
                     .frame(width: 180)
-                    TextField(field == .domain ? "e.g. github.com" : "Pattern", text: $pattern)
+                    TextField(field == .domain ? L10n.tr("e.g. github.com", zh: "例如 github.com") : L10n.tr("Pattern", zh: "匹配模式"), text: $pattern)
                         .textFieldStyle(.roundedBorder)
-                    Picker("Category", selection: $categoryKey) {
+                    Picker(L10n.tr("Category", zh: "分类"), selection: $categoryKey) {
                         ForEach(controller.classifier.categories) { cat in
                             Text(cat.displayName).tag(cat.key)
                         }
                     }
                     .frame(width: 160)
-                    Button("Add Rule") {
+                    Button(L10n.tr("Add Rule", zh: "添加规则")) {
                         controller.classifier.addRule(field: field, pattern: pattern, categoryKey: categoryKey)
                         pattern = ""
                     }
@@ -989,7 +1018,7 @@ private struct RulesDashboardView: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
 
                 if controller.classifier.userRules.isEmpty {
-                    Text("No custom rules yet. Built-in rules cover ~140 common developer, design, communication, and web apps.")
+                    Text(L10n.tr("No custom rules yet. Built-in rules cover ~140 common developer, design, communication, and web apps.", zh: "暂无自定义规则。内置规则已覆盖约 140 款常见的开发、设计、通讯和网页应用。"))
                         .font(.callout).foregroundStyle(.secondary).padding(.top, 8)
                 } else {
                     ForEach(controller.classifier.userRules, id: \.persistentModelID) { rule in
@@ -1048,7 +1077,7 @@ struct FocusScoreRing: View {
                     .monospacedDigit()
             }
             .frame(width: size, height: size)
-            Text(score == nil ? "Collecting" : (isSoFar ? "So far" : score!.label))
+            Text(score == nil ? L10n.tr("Collecting", zh: "统计中") : (isSoFar ? L10n.tr("So far", zh: "当前") : score!.label))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -1063,10 +1092,10 @@ struct GoalProgressBar: View {
         let scale = max(target, metrics.trackedTime, 1)
         let other = max(0, metrics.activeTime - metrics.focusTime - metrics.meetingTime - metrics.distractingTime)
         let parts: [(String, TimeInterval, Color)] = [
-            ("Focus", metrics.focusTime, .blue),
-            ("Meetings", metrics.meetingTime, .teal),
-            ("Other", other, .gray),
-            ("Distracted", metrics.distractingTime, .red),
+            (L10n.tr("Focus", zh: "专注"), metrics.focusTime, .blue),
+            (L10n.tr("Meetings", zh: "会议"), metrics.meetingTime, .teal),
+            (L10n.tr("Other", zh: "其他"), other, .gray),
+            (L10n.tr("Distracted", zh: "分心"), metrics.distractingTime, .red),
         ].filter { $0.1 > 0 }
 
         GeometryReader { proxy in

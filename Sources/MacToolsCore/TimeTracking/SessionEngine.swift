@@ -59,9 +59,9 @@ public enum PomodoroPhase: String, Codable, Sendable, CaseIterable, Identifiable
 
     public var title: String {
         switch self {
-        case .work: "Focus"
-        case .shortBreak: "Short Break"
-        case .longBreak: "Long Break"
+        case .work: L10n.tr("Focus", zh: "专注")
+        case .shortBreak: L10n.tr("Short Break", zh: "短休息")
+        case .longBreak: L10n.tr("Long Break", zh: "长休息")
         }
     }
 
@@ -105,9 +105,9 @@ public struct ActiveSession: Equatable, Sendable {
     public var displayTitle: String {
         if let label, !label.isEmpty { return label }
         if let pomodoro {
-            return "Pomodoro · \(pomodoro.phase.title) (\(pomodoro.currentCycle)/\(pomodoro.totalCycles))"
+            return L10n.format("Pomodoro · %@ (%d/%d)", zh: "番茄钟 · %@ (%d/%d)", pomodoro.phase.title, pomodoro.currentCycle, pomodoro.totalCycles)
         }
-        return "\(kind.title) Session"
+        return L10n.format("%@ Session", zh: "%@会话", kind.title)
     }
 
     public var isFocusLike: Bool {
@@ -500,8 +500,8 @@ public final class BreakReminder {
         let minutes = Int(sample.date.timeIntervalSince(start) / 60)
         notifier.post(
             .breakReminder,
-            title: "Time for a break",
-            body: "You've been using your Mac for \(minutes) minutes without a break."
+            title: L10n.tr("Time for a break", zh: "该休息一下了"),
+            body: L10n.format("You've been using your Mac for %d minutes without a break.", zh: "你已经连续使用 Mac %d 分钟没有休息了。", minutes)
         )
         snooze(from: sample.date)
     }
@@ -575,16 +575,16 @@ public final class WorkHoursMonitor {
             preferences.workHoursTargetNotifiedAt = sample.date
             notifier.post(
                 .workHours,
-                title: "Work hours target reached",
-                body: "You've tracked \(Self.format(worked)) today. Consider wrapping up."
+                title: L10n.tr("Work hours target reached", zh: "已达成今日工作时长目标"),
+                body: L10n.format("You've tracked %@ today. Consider wrapping up.", zh: "今天已追踪 %@，可以考虑收尾休息了。", Self.format(worked))
             )
         } else if !notifiedOvertime, worked >= target + 3600 {
             notifiedOvertime = true
             preferences.overtimeNotifiedAt = sample.date
             notifier.post(
                 .workHours,
-                title: "You're overworking",
-                body: "\(Self.format(worked)) tracked today — an hour past your target."
+                title: L10n.tr("You're overworking", zh: "工作时间过长提醒"),
+                body: L10n.format("%@ tracked today — an hour past your target.", zh: "今天已追踪 %@，已超出目标时长 1 小时。", Self.format(worked))
             )
         }
     }

@@ -345,7 +345,10 @@ final class GlobalHotkeyController {
         )
 
         if status != noErr {
-            showStatusWindow(title: "Hotkey Error", body: "Unable to install global hotkey handler: \(status)")
+            showStatusWindow(
+                title: L10n.tr("Hotkey Error", zh: "快捷键错误"),
+                body: L10n.format("Unable to install global hotkey handler: %d", zh: "无法安装全局快捷键处理器：%d", Int(status))
+            )
         }
     }
 
@@ -376,21 +379,21 @@ final class GlobalHotkeyController {
         case let .failure(desiredFailure):
             guard fallbackBindings != desiredBindings else {
                 lifecycle = .inactive
-                showStatusWindow(title: "Hotkey Error", body: desiredFailure.message)
+                showStatusWindow(title: L10n.tr("Hotkey Error", zh: "快捷键错误"), body: desiredFailure.message)
                 return false
             }
             switch makeRegistrationSet(for: fallbackBindings) {
             case let .success(registrationSet):
                 activate(registrationSet)
                 showStatusWindow(
-                    title: "Hotkey Error",
-                    body: "\(desiredFailure.message) The previous hotkeys remain active."
+                    title: L10n.tr("Hotkey Error", zh: "快捷键错误"),
+                    body: L10n.format("%@ The previous hotkeys remain active.", zh: "%@ 之前的快捷键仍保持生效。", desiredFailure.message)
                 )
             case let .failure(fallbackFailure):
                 lifecycle = .inactive
                 showStatusWindow(
-                    title: "Hotkey Error",
-                    body: "\(desiredFailure.message) Previous hotkeys could not be restored: \(fallbackFailure.message)"
+                    title: L10n.tr("Hotkey Error", zh: "快捷键错误"),
+                    body: L10n.format("%@ Previous hotkeys could not be restored: %@", zh: "%@ 且无法恢复之前的快捷键：%@", desiredFailure.message, fallbackFailure.message)
                 )
             }
             return false
@@ -477,8 +480,8 @@ final class GlobalHotkeyController {
         }
         if !mouseHotkeyTap.apply(triggers: Set(mouseHandlers.keys)) {
             showStatusWindow(
-                title: "Hotkey Error",
-                body: "Unable to install the mouse-button event tap. Check Accessibility permission."
+                title: L10n.tr("Hotkey Error", zh: "快捷键错误"),
+                body: L10n.tr("Unable to install the mouse-button event tap. Check Accessibility permission.", zh: "无法安装鼠标按键事件监听，请检查辅助功能权限。")
             )
         }
         lifecycle = .active
@@ -511,8 +514,8 @@ final class GlobalHotkeyController {
     private func handle(_ binding: HotkeyBinding) {
         guard configuration.translation.enabled || !binding.action.isSelectedTextTranslation else {
             showStatusWindow(
-                title: "Translation Disabled",
-                body: "Enable selected-text translation in Settings before using this shortcut."
+                title: L10n.tr("Translation Disabled", zh: "翻译未启用"),
+                body: L10n.tr("Enable selected-text translation in Settings before using this shortcut.", zh: "使用此快捷键前，请先在设置中启用划词翻译。")
             )
             return
         }
@@ -562,7 +565,10 @@ final class GlobalHotkeyController {
         implicitModifiers: [String]
     ) {
         guard let keyCode = keyCode(for: key) else {
-            showStatusWindow(title: "Hotkey Error", body: "Unsupported simulated key: \(key)")
+            showStatusWindow(
+                title: L10n.tr("Hotkey Error", zh: "快捷键错误"),
+                body: L10n.format("Unsupported simulated key: %@", zh: "不支持的模拟按键：%@", key)
+            )
             return
         }
         let source = CGEventSource(stateID: .hidSystemState)
@@ -603,7 +609,7 @@ final class GlobalHotkeyController {
     private func toggleTerminal(bundleIdentifier: String) {
         if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleIdentifier {
             if windowSwitcherController?.focusMostRecentWindow(excluding: bundleIdentifier) != true {
-                showStatusWindow(title: "TSMacTools", body: "没有上一个活跃窗口")
+                showStatusWindow(title: "TSMacTools", body: L10n.tr("No previous active window.", zh: "没有上一个活跃窗口"))
             }
             return
         }
@@ -750,7 +756,7 @@ final class GlobalHotkeyController {
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] _, error in
             if let error {
                 Task { @MainActor in
-                    self?.showStatusWindow(title: "Launch Error", body: error.localizedDescription)
+                    self?.showStatusWindow(title: L10n.tr("Launch Error", zh: "启动错误"), body: error.localizedDescription)
                 }
             }
         }
@@ -759,18 +765,21 @@ final class GlobalHotkeyController {
     private func showFocusedApplicationInfo() {
         let app = NSWorkspace.shared.frontmostApplication
         showStatusWindow(
-            title: "Focused Application",
+            title: L10n.tr("Focused Application", zh: "当前聚焦应用"),
             body: """
             Bundle ID: \(app?.bundleIdentifier ?? "<unknown>")
-            Name: \(app?.localizedName ?? "<unknown>")
-            Path: \(app?.bundleURL?.path ?? "<unknown>")
+            \(L10n.tr("Name", zh: "名称")): \(app?.localizedName ?? "<unknown>")
+            \(L10n.tr("Path", zh: "路径")): \(app?.bundleURL?.path ?? "<unknown>")
             """
         )
     }
 
     private func translateSelection() {
         guard configuration.translation.enabled else {
-            showStatusWindow(title: "Translation Disabled", body: "Enable selected-text translation in Settings before using this shortcut.")
+            showStatusWindow(
+                title: L10n.tr("Translation Disabled", zh: "翻译未启用"),
+                body: L10n.tr("Enable selected-text translation in Settings before using this shortcut.", zh: "使用此快捷键前，请先在设置中启用划词翻译。")
+            )
             return
         }
         let windowID = configuration.translation.nativeWindow.id
@@ -784,7 +793,7 @@ final class GlobalHotkeyController {
 
             let sourceText = selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !sourceText.isEmpty else {
-                self.showStatusWindow(title: "LLM Translate", body: "没有读取到选中文本")
+                self.showStatusWindow(title: "LLM Translate", body: L10n.tr("No selected text was read.", zh: "没有读取到选中文本"))
                 return
             }
 
@@ -800,7 +809,7 @@ final class GlobalHotkeyController {
             if let nativeWindowID = action.nativeWindowID, !loadingShown {
                 self.showTranslationLoadingWindow(id: nativeWindowID)
             }
-            self.runScript(path: action.path, function: action.function, inputText: inputText, title: "Script")
+            self.runScript(path: action.path, function: action.function, inputText: inputText, title: L10n.tr("Script", zh: "脚本"))
         }
 
         switch action.input {
@@ -812,7 +821,7 @@ final class GlobalHotkeyController {
             }) { [weak self] selectedText in
                 let sourceText = selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !sourceText.isEmpty else {
-                    self?.showStatusWindow(title: "Script", body: "没有读取到选中文本")
+                    self?.showStatusWindow(title: L10n.tr("Script", zh: "脚本"), body: L10n.tr("No selected text was read.", zh: "没有读取到选中文本"))
                     return
                 }
                 run(sourceText, true)
@@ -881,7 +890,7 @@ final class GlobalHotkeyController {
 
     private func runScript(path: String?, function: String?, inputText: String, title: String) {
         guard let path, !path.isEmpty else {
-            showStatusWindow(title: title, body: "Missing script path")
+            showStatusWindow(title: title, body: L10n.tr("Missing script path", zh: "缺少脚本路径"))
             return
         }
 
@@ -950,7 +959,7 @@ final class GlobalHotkeyController {
                 if didTimeOut {
                     self.showStatusWindow(
                         title: title,
-                        body: "Script timed out after \(Int(Self.scriptTimeout)) seconds and was terminated: \(scriptURL.lastPathComponent)"
+                        body: L10n.format("Script timed out after %d seconds and was terminated: %@", zh: "脚本运行超过 %d 秒已超时并终止：%@", Int(Self.scriptTimeout), scriptURL.lastPathComponent)
                     )
                     return
                 }
@@ -1024,9 +1033,12 @@ final class GlobalHotkeyController {
             let result = try configurationStore.bootstrap()
             configuration = result.configuration
             start()
-            showStatusWindow(title: "TSMacTools", body: "Configuration reloaded from \(result.configURL.path)")
+            showStatusWindow(
+                title: "TSMacTools",
+                body: L10n.format("Configuration reloaded from %@", zh: "已从 %@ 重新加载配置", result.configURL.path)
+            )
         } catch {
-            showStatusWindow(title: "Reload Error", body: error.localizedDescription)
+            showStatusWindow(title: L10n.tr("Reload Error", zh: "重载失败"), body: error.localizedDescription)
         }
     }
 
@@ -1039,7 +1051,10 @@ final class GlobalHotkeyController {
         case "translateSelection":
             translateSelection()
         default:
-            showStatusWindow(title: "TSMacTools", body: "Unknown interface: \(name ?? "<missing>")")
+            showStatusWindow(
+                title: "TSMacTools",
+                body: L10n.format("Unknown interface: %@", zh: "未知接口：%@", name ?? "<missing>")
+            )
         }
     }
 

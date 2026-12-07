@@ -62,15 +62,33 @@ public struct ApplicationSettings: Equatable, Codable, Sendable {
     public var terminalBundleIdentifier: String
     public var finderBundleIdentifier: String
     public var ignoredWindowApplicationNames: [String]
+    public var language: AppLanguagePreference
 
     public init(
         terminalBundleIdentifier: String,
         finderBundleIdentifier: String,
-        ignoredWindowApplicationNames: [String]
+        ignoredWindowApplicationNames: [String],
+        language: AppLanguagePreference = .system
     ) {
         self.terminalBundleIdentifier = terminalBundleIdentifier
         self.finderBundleIdentifier = finderBundleIdentifier
         self.ignoredWindowApplicationNames = ignoredWindowApplicationNames
+        self.language = language
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case terminalBundleIdentifier
+        case finderBundleIdentifier
+        case ignoredWindowApplicationNames
+        case language
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.terminalBundleIdentifier = try container.decode(String.self, forKey: .terminalBundleIdentifier)
+        self.finderBundleIdentifier = try container.decode(String.self, forKey: .finderBundleIdentifier)
+        self.ignoredWindowApplicationNames = try container.decode([String].self, forKey: .ignoredWindowApplicationNames)
+        self.language = try container.decodeIfPresent(AppLanguagePreference.self, forKey: .language) ?? .system
     }
 }
 
@@ -857,7 +875,12 @@ public struct FanControlSession<Hardware: FanHardwareBoundary> {
 public enum TranslationEndpoint {
     public enum InvalidURL: LocalizedError {
         case invalid
-        public var errorDescription: String? { "Base URL must be an absolute HTTP or HTTPS URL with a host." }
+        public var errorDescription: String? {
+            L10n.tr(
+                "Base URL must be an absolute HTTP or HTTPS URL with a host.",
+                zh: "Base URL 必须是包含主机名的完整 HTTP 或 HTTPS 地址。"
+            )
+        }
     }
 
     public static func requestURL(_ input: String) throws -> String {
@@ -959,7 +982,12 @@ public struct LLMModelDescriptor: Equatable, Sendable {
 public enum LLMModelCatalog {
     public enum ParseError: LocalizedError {
         case invalidPayload
-        public var errorDescription: String? { "The /v1/models response was not a recognizable model list." }
+        public var errorDescription: String? {
+            L10n.tr(
+                "The /v1/models response was not a recognizable model list.",
+                zh: "/v1/models 返回的内容不是可识别的模型列表。"
+            )
+        }
     }
 
     public static func parse(_ data: Data) throws -> [LLMModelDescriptor] {

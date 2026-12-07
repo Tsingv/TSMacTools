@@ -85,9 +85,16 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         var errorDescription: String? {
             switch self {
             case .hotkeyChangedExternally:
-                "The hotkey list changed outside Settings. The latest file was reloaded; record the shortcut again."
+                L10n.tr(
+                    "The hotkey list changed outside Settings. The latest file was reloaded; record the shortcut again.",
+                    zh: "快捷键列表在设置外被修改。已重新加载最新配置，请重新录制快捷键。"
+                )
             case let .hotkeyConflict(action):
-                "This shortcut is already assigned to \(action). Press another combination or Escape to cancel."
+                L10n.format(
+                    "This shortcut is already assigned to %@. Press another combination or Escape to cancel.",
+                    zh: "该快捷键已分配给“%@”。请按下其他组合键，或按 Escape 取消。",
+                    action
+                )
             case let .invalidValue(message):
                 message
             case let .ambiguousLayout(viewName):
@@ -140,14 +147,27 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
         var title: String {
             switch self {
-            case .general: "General"
-            case .translation: "Translation"
-            case .hotkeys: "Hotkeys"
-            case .scrolling: "Scrolling"
-            case .capture: "Capture"
-            case .clipboard: "Clipboard"
-            case .fans: "Fans"
-            case .tracking: "Tracking"
+            case .general: L10n.tr("General", zh: "通用")
+            case .translation: L10n.tr("Translation", zh: "翻译")
+            case .hotkeys: L10n.tr("Hotkeys", zh: "快捷键")
+            case .scrolling: L10n.tr("Scrolling", zh: "滚动")
+            case .capture: L10n.tr("Capture", zh: "截图录屏")
+            case .clipboard: L10n.tr("Clipboard", zh: "剪贴板")
+            case .fans: L10n.tr("Fans", zh: "风扇")
+            case .tracking: L10n.tr("Tracking", zh: "时间追踪")
+            }
+        }
+
+        var fileSlug: String {
+            switch self {
+            case .general: "general"
+            case .translation: "translation"
+            case .hotkeys: "hotkeys"
+            case .scrolling: "scrolling"
+            case .capture: "capture"
+            case .clipboard: "clipboard"
+            case .fans: "fans"
+            case .tracking: "tracking"
             }
         }
 
@@ -177,6 +197,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     private let contentContainer = NSView()
     private var pageButtons: [Page: NSButton] = [:]
     private var cachedPageViews: [Page: NSView] = [:]
+    private var languageObserver: NSObjectProtocol?
 
     private let savingQueue = DispatchQueue(label: "TSMacTools.settings-save", qos: .utility)
     private var saveGeneration = 0
@@ -253,7 +274,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             backing: .buffered,
             defer: false
         )
-        window.title = "TSMacTools Settings"
+        window.title = L10n.tr("TSMacTools Settings", zh: "TSMacTools 设置")
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 760, height: 540)
         window.setContentSize(NSSize(width: 760, height: 650))
@@ -261,6 +282,29 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         super.init(window: window)
         window.delegate = self
         buildWindow()
+        languageObserver = NotificationCenter.default.addObserver(
+            forName: .macToolsLanguageDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.applyLanguageChange()
+            }
+        }
+    }
+
+    private func applyLanguageChange() {
+        window?.title = L10n.tr("TSMacTools Settings", zh: "TSMacTools 设置")
+        for (page, button) in pageButtons {
+            (button as? SettingsPageButton)?.updateTitle(page.title)
+            button.toolTip = page.title
+        }
+        fanRuntime?.refreshLocalizedStrings()
+        fanLivePanel?.refreshLocalizedStrings()
+        contentContainer.subviews.forEach { $0.removeFromSuperview() }
+        cachedPageViews.removeAll()
+        conditionalRows.removeAll()
+        showPage(selectedPage, animated: false)
     }
 
     required init?(coder: NSCoder) {
@@ -525,13 +569,17 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             var expected = rule
             editor.onDelete = { [weak self] in
                 self?.persist { latest in
-                    guard let index = latest.fans.rules.firstIndex(where: { $0.id == expected.id && $0 == expected }) else { throw MutationError.invalidValue("Rule changed externally; reopen Fans.") }
+                    guard let index = latest.fans.rules.firstIndex(where: { $0.id == expected.id && $0 == expected }) else {
+                        throw MutationError.invalidValue(L10n.tr("Rule changed externally; reopen Fans.", zh: "规则已在外部修改，请重新打开“风扇”页面。"))
+                    }
                     latest.fans.rules.remove(at: index)
                 }
             }
             editor.onChange = { [weak self] changed in
                 self?.persist { latest in
-                    guard let index = latest.fans.rules.firstIndex(where: { $0.id == expected.id && $0 == expected }), changed.fan == expected.fan else { throw MutationError.invalidValue("Rule changed externally; reopen Fans.") }
+                    guard let index = latest.fans.rules.firstIndex(where: { $0.id == expected.id && $0 == expected }), changed.fan == expected.fan else {
+                        throw MutationError.invalidValue(L10n.tr("Rule changed externally; reopen Fans.", zh: "规则已在外部修改，请重新打开“风扇”页面。"))
+                    }
                     latest.fans.rules[index] = changed
                 }
                 expected = changed
@@ -539,13 +587,15 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             stack.addArrangedSubview(fanRuleCard(editor))
         }
         let chooser = NSPopUpButton()
-        chooser.setAccessibilityLabel("Fan for new rule")
-        let add = NSButton(title: "Add rule", target: nil, action: nil)
+        chooser.setAccessibilityLabel(L10n.tr("Fan for new rule", zh: "新规则的风扇"))
+        let add = NSButton(title: L10n.tr("Add rule", zh: "添加规则"), target: nil, action: nil)
         let creation = FanRuleCreationAction { [weak self, weak chooser] in
             guard let self, let id = chooser?.selectedItem?.representedObject as? Int else { return }
             let detected = Set(live.detectedFanIDs)
             self.persist { latest in
-                guard detected.contains(id), !latest.fans.rules.contains(where: { $0.fan == id }) else { throw MutationError.invalidValue("Fan unavailable or already assigned. Choose an unassigned detected fan.") }
+                guard detected.contains(id), !latest.fans.rules.contains(where: { $0.fan == id }) else {
+                    throw MutationError.invalidValue(L10n.tr("Fan unavailable or already assigned. Choose an unassigned detected fan.", zh: "风扇不可用或已分配规则，请选择一个未分配的已检测风扇。"))
+                }
                 latest.fans.rules.append(FanRule(fan: id))
             }
         }
@@ -561,21 +611,23 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             chooser.removeAllItems()
             let assigned = Set(self?.configuration.fans.rules.map(\.fan) ?? [])
             for fan in snapshot?.fans ?? [] where !assigned.contains(fan.id) {
-                chooser.addItem(withTitle: fan.name.map { "\($0) (\(fan.id))" } ?? "Fan \(fan.id)")
+                chooser.addItem(withTitle: fan.name.map { "\($0) (\(fan.id))" } ?? L10n.format("Fan %d", zh: "风扇 %d", fan.id))
                 chooser.lastItem?.representedObject = fan.id
             }
             if let selection, let item = chooser.itemArray.first(where: { ($0.representedObject as? Int) == selection }) { chooser.select(item) }
             add.isEnabled = chooser.numberOfItems > 0
             chooser.isEnabled = add.isEnabled
             if !add.isEnabled {
-                chooser.addItem(withTitle: snapshot?.fans.isEmpty == false ? "No unassigned detected fans" : "Waiting for fans…")
+                chooser.addItem(withTitle: snapshot?.fans.isEmpty == false
+                    ? L10n.tr("No unassigned detected fans", zh: "没有未分配的已检测风扇")
+                    : L10n.tr("Waiting for fans…", zh: "正在检测风扇…"))
             }
         }
         live.onSnapshot = refresh
         live.apply(configuration.fans)
         live.refreshEditors()
         if chooser.numberOfItems == 0 {
-            chooser.addItem(withTitle: "Waiting for fans…")
+            chooser.addItem(withTitle: L10n.tr("Waiting for fans…", zh: "正在检测风扇…"))
             chooser.isEnabled = false
             add.isEnabled = false
         }
@@ -583,9 +635,16 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         add.controlSize = .small; add.font = chooser.font; add.bezelStyle = .rounded
         stack.addArrangedSubview(NSStackView(views: [chooser, add]))
         if !configuration.fans.duplicateFanIDs.isEmpty {
-            stack.addArrangedSubview(note("Duplicate fan assignments: \(configuration.fans.duplicateFanIDs). Control is suspended. Delete duplicate rules so each fan has one rule, including disabled rules."))
+            stack.addArrangedSubview(note(L10n.format(
+                "Duplicate fan assignments: %@. Control is suspended. Delete duplicate rules so each fan has one rule, including disabled rules.",
+                zh: "检测到重复的风扇规则分配：%@。控制已暂停，请删除重复规则（包括已禁用的规则），确保每个风扇只有一条规则。",
+                String(describing: configuration.fans.duplicateFanIDs)
+            )))
         }
-        stack.addArrangedSubview(note("Choose an unassigned detected fan before creating a rule. Its fan is fixed; its sensor and curve remain editable. Delete a rule to release its assignment."))
+        stack.addArrangedSubview(note(L10n.tr(
+            "Choose an unassigned detected fan before creating a rule. Its fan is fixed; its sensor and curve remain editable. Delete a rule to release its assignment.",
+            zh: "创建规则前请先选择一个未分配的已检测风扇。风扇绑定后固定不变，传感器与曲线可随时调整；删除规则即可释放绑定。"
+        )))
         return scrollable(stack)
     }
 
@@ -668,51 +727,79 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
         let switcherOn: (UserConfiguration) -> Bool = { $0.windowSwitcher.enabled }
 
-        let openConfig = NSButton(title: "Open…", target: self, action: #selector(openConfigFile))
+        let appLanguagePopup = NSPopUpButton()
+        for option in AppLanguagePreference.allCases {
+            appLanguagePopup.addItem(withTitle: option.displayName)
+            appLanguagePopup.lastItem?.representedObject = option.rawValue
+        }
+        if let idx = AppLanguagePreference.allCases.firstIndex(of: configuration.application.language) {
+            appLanguagePopup.selectItem(at: idx)
+        }
+        appLanguagePopup.target = self
+        appLanguagePopup.action = #selector(appLanguageChanged(_:))
+        appLanguagePopup.widthAnchor.constraint(equalToConstant: 170).isActive = true
+
+        stack.addArrangedSubview(section(header: L10n.tr("Language", zh: "语言"), rows: [
+            (formRow(title: L10n.tr("Display language", zh: "界面语言"),
+                     hint: L10n.tr("Switches immediately across menus, settings, and overlays.", zh: "立即应用于菜单、设置窗口及各类面板。"),
+                     control: appLanguagePopup), nil)
+        ], into: &deps))
+
+        let openConfig = NSButton(title: L10n.tr("Open…", zh: "打开…"), target: self, action: #selector(openConfigFile))
         openConfig.bezelStyle = .rounded
         openConfig.controlSize = .small
 
-        stack.addArrangedSubview(section(header: "Window switching", rows: [
-            (formRow(title: "Enable Command-Tab window switcher",
+        stack.addArrangedSubview(section(header: L10n.tr("Window switching", zh: "窗口切换"), rows: [
+            (formRow(title: L10n.tr("Enable Command-Tab window switcher", zh: "启用 Command-Tab 窗口切换器"),
                      control: boolSwitch(tag: 1, on: configuration.windowSwitcher.enabled)), nil),
-            (formRow(title: "Follow the focused screen",
-                     hint: "Centers the overlay on the display of the focused window.",
+            (formRow(title: L10n.tr("Follow the focused screen", zh: "跟随当前聚焦屏幕"),
+                     hint: L10n.tr("Centers the overlay on the display of the focused window.", zh: "在当前聚焦窗口所在的显示器上居中显示切换面板。"),
                      control: boolSwitch(tag: 4, on: configuration.windowSwitcher.followFocusedScreen)), switcherOn),
-            (formRow(title: "Restore previous app when empty",
-                     hint: "Returns to the last application once the frontmost one has no usable windows.",
+            (formRow(title: L10n.tr("Restore previous app when empty", zh: "无窗口时恢复上一个应用"),
+                     hint: L10n.tr("Returns to the last application once the frontmost one has no usable windows.", zh: "当前应用没有可用窗口时自动返回上一个应用。"),
                      control: boolSwitch(tag: 6, on: configuration.windowSwitcher.restorePreviousApplicationWhenNoWindows)), switcherOn),
-            (formRow(title: "Overlay delay",
-                     hint: "Seconds before the overlay appears (0…2).",
+            (formRow(title: L10n.tr("Overlay delay", zh: "面板显示延迟"),
+                     hint: L10n.tr("Seconds before the overlay appears (0…2).", zh: "面板出现前的等待秒数（0…2）。"),
                      control: editableField(String(format: "%.2f", configuration.windowSwitcher.displayDelay), field: .switcherDisplayDelay, width: 90)), switcherOn),
-            (formRow(title: "Overlay width",
-                     hint: "Points (320–1600).",
+            (formRow(title: L10n.tr("Overlay width", zh: "面板宽度"),
+                     hint: L10n.tr("Points (320–1600).", zh: "单位 pt（320–1600）。"),
                      control: editableField(String(configuration.windowSwitcher.width), field: .switcherWidth, width: 90)), switcherOn),
-            (formRow(title: "Overlay height",
-                     hint: "Points (120–1200).",
+            (formRow(title: L10n.tr("Overlay height", zh: "面板高度"),
+                     hint: L10n.tr("Points (120–1200).", zh: "单位 pt（120–1200）。"),
                      control: editableField(String(configuration.windowSwitcher.height), field: .switcherHeight, width: 90)), switcherOn),
-            (formRow(title: "Maximum visible rows",
-                     hint: "Rows before the list scrolls (1–50).",
+            (formRow(title: L10n.tr("Maximum visible rows", zh: "最大可见行数"),
+                     hint: L10n.tr("Rows before the list scrolls (1–50).", zh: "列表开始滚动前的行数（1–50）。"),
                      control: editableField(String(configuration.windowSwitcher.maxVisibleRows), field: .switcherMaxRows, width: 90)), switcherOn),
-            (formRow(title: "Ignored applications",
-                     hint: "Comma-separated names omitted from the candidate list.",
+            (formRow(title: L10n.tr("Ignored applications", zh: "忽略的应用"),
+                     hint: L10n.tr("Comma-separated names omitted from the candidate list.", zh: "以逗号分隔的应用名称，将从候选列表中排除。"),
                      control: editableField(configuration.application.ignoredWindowApplicationNames.joined(separator: ", "), field: .ignoredApplicationNames, width: 320)), switcherOn)
         ], into: &deps))
 
-        stack.addArrangedSubview(section(header: "Diagnostics", rows: [
-            (formRow(title: "Timing and event diagnostics",
-                     hint: "Writes compact hotkey and window timing logs.",
+        stack.addArrangedSubview(section(header: L10n.tr("Diagnostics", zh: "诊断"), rows: [
+            (formRow(title: L10n.tr("Timing and event diagnostics", zh: "计时与事件诊断日志"),
+                     hint: L10n.tr("Writes compact hotkey and window timing logs.", zh: "输出精简的快捷键与窗口切换计时日志。"),
                      control: boolSwitch(tag: 3, on: configuration.windowSwitcher.debug)), nil)
         ], into: &deps))
 
-        stack.addArrangedSubview(section(header: "Advanced", rows: [
-            (formRow(title: "Configuration file",
-                     hint: "Prompts, native windows, and switcher strategies are JSONC-only.",
+        stack.addArrangedSubview(section(header: L10n.tr("Advanced", zh: "高级"), rows: [
+            (formRow(title: L10n.tr("Configuration file", zh: "配置文件"),
+                     hint: L10n.tr("Prompts, native windows, and switcher strategies are JSONC-only.", zh: "提示词、原生窗口参数与切换策略仅在 JSONC 中配置。"),
                      control: openConfig), nil)
         ], into: &deps))
 
-        stack.addArrangedSubview(note("Accessibility permission is shared by window, hotkey, and mouse automation. TSMacTools never enables a disabled event tap after permission is revoked."))
+        stack.addArrangedSubview(note(L10n.tr(
+            "Accessibility permission is shared by window, hotkey, and mouse automation. TSMacTools never enables a disabled event tap after permission is revoked.",
+            zh: "辅助功能权限由窗口管理、快捷键和鼠标自动化共享。权限被撤销后，TSMacTools 不会擅自重新启用已禁用的事件监听。"
+        )))
         conditionalRows[.general] = deps
         return scrollable(stack)
+    }
+
+    @objc private func appLanguageChanged(_ sender: NSPopUpButton) {
+        guard let raw = sender.selectedItem?.representedObject as? String,
+              let preference = AppLanguagePreference(rawValue: raw) else { return }
+        persist { $0.application.language = preference }
+        L10n.setPreference(preference)
     }
 
     private func makeTranslationPage() -> NSView {
@@ -731,51 +818,54 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         provider.widthAnchor.constraint(equalToConstant: 170).isActive = true
         providerPopup = provider
 
-        stack.addArrangedSubview(section(header: "Translation", rows: [
-            (formRow(title: "Enable selected-text translation",
+        stack.addArrangedSubview(section(header: L10n.tr("Translation", zh: "翻译"), rows: [
+            (formRow(title: L10n.tr("Enable selected-text translation", zh: "启用划词翻译"),
                      control: boolSwitch(tag: 2, on: configuration.translation.enabled)), nil),
-            (formRow(title: "Provider",
-                     hint: "Selects the translation backend.",
+            (formRow(title: L10n.tr("Provider", zh: "翻译服务商"),
+                     hint: L10n.tr("Selects the translation backend.", zh: "选择翻译后端服务。"),
                      control: provider), translationOn),
             (formRow(title: "Base URL",
-                     hint: "Roots get /v1/chat/completions; full URLs are kept.",
+                     hint: L10n.tr("Roots get /v1/chat/completions; full URLs are kept.", zh: "根地址会自动补全 /v1/chat/completions，完整 URL 会原样保留。"),
                      control: editableField(TranslationEndpoint.baseURL(configuration.translation.endpoint), field: .endpoint, width: 320)), translationProviders(["llm"])),
-            (formRow(title: "LLM model",
-                     hint: "Listed from /v1/models at the Base URL.",
+            (formRow(title: L10n.tr("LLM model", zh: "LLM 模型"),
+                     hint: L10n.tr("Listed from /v1/models at the Base URL.", zh: "从 Base URL 的 /v1/models 获取模型列表。"),
                      control: makeModelPicker()), translationProviders(["llm"])),
-            (formRow(title: "Thinking level",
-                     hint: "reasoning.effort values advertised by the selected model.",
+            (formRow(title: L10n.tr("Thinking level", zh: "思考深度"),
+                     hint: L10n.tr("reasoning.effort values advertised by the selected model.", zh: "所选模型支持的 reasoning.effort 等级。"),
                      control: makeThinkingLevelPicker()), translationProviders(["llm"])),
-            (formRow(title: "Model catalog",
-                     hint: "Refresh after changing Base URL or API key.",
+            (formRow(title: L10n.tr("Model catalog", zh: "模型目录"),
+                     hint: L10n.tr("Refresh after changing Base URL or API key.", zh: "修改 Base URL 或 API Key 后请刷新。"),
                      control: makeModelsRefreshControl()), translationProviders(["llm"])),
-            (formRow(title: "Model limits",
-                     hint: "Read from /v1/models; not editable.",
+            (formRow(title: L10n.tr("Model limits", zh: "模型 Token 限制"),
+                     hint: L10n.tr("Read from /v1/models; not editable.", zh: "从 /v1/models 读取，不可手动编辑。"),
                      control: makeModelLimitsLabel()), translationProviders(["llm"])),
-            (formRow(title: "LLM API key",
-                     hint: "Stored in your local JSONC file and masked here.",
+            (formRow(title: L10n.tr("LLM API key", zh: "LLM API Key"),
+                     hint: L10n.tr("Stored in your local JSONC file and masked here.", zh: "保存在本地 JSONC 文件中，此处以掩码显示。"),
                      control: editableField(configuration.translation.apiKey, field: .apiKey, width: 320, secure: true)), translationProviders(["llm"])),
-            (formRow(title: "Google API key",
-                     hint: "Required only by the Google Cloud provider.",
+            (formRow(title: L10n.tr("Google API key", zh: "Google API Key"),
+                     hint: L10n.tr("Required only by the Google Cloud provider.", zh: "仅在使用 Google Cloud 服务商时需要。"),
                      control: editableField(configuration.translation.googleApiKey, field: .googleAPIKey, width: 320, secure: true)), translationProviders(["google"])),
-            (formRow(title: "Source language",
-                     hint: "Use auto for detection.",
+            (formRow(title: L10n.tr("Source language", zh: "源语言"),
+                     hint: L10n.tr("Use auto for detection.", zh: "选择 auto 自动检测语言。"),
                      control: languagePicker(configuration.translation.googleSourceLanguage, field: .googleSourceLanguage)), translationProviders(["google_web", "google"])),
-            (formRow(title: "Target language",
-                     hint: "Used when the selection is not Chinese.",
+            (formRow(title: L10n.tr("Target language", zh: "目标语言"),
+                     hint: L10n.tr("Used when the selection is not Chinese.", zh: "选中文本为非中文时的目标语言。"),
                      control: languagePicker(configuration.translation.googleTargetLanguage, field: .googleTargetLanguage)), translationProviders(["google_web", "google"])),
-            (formRow(title: "Chinese target language",
-                     hint: "Used when the selection is Chinese.",
+            (formRow(title: L10n.tr("Chinese target language", zh: "中文目标语言"),
+                     hint: L10n.tr("Used when the selection is Chinese.", zh: "选中文本为中文时的目标语言。"),
                      control: languagePicker(configuration.translation.googleTargetLanguageForChinese, field: .googleTargetLanguageForChinese)), translationProviders(["google_web", "google"])),
-            (formRow(title: "Join PDF hard-wrapped lines",
-                     hint: "Keeps paragraphs and structural lines intact.",
+            (formRow(title: L10n.tr("Join PDF hard-wrapped lines", zh: "合并 PDF 硬换行"),
+                     hint: L10n.tr("Keeps paragraphs and structural lines intact.", zh: "自动拼接断行，同时保留空行段落与列表结构。"),
                      control: boolSwitch(tag: 5, on: configuration.translation.normalizePDFLineBreaks)), translationOn),
-            (formRow(title: "Copy delay",
-                     hint: "Seconds to wait for the selected text.",
+            (formRow(title: L10n.tr("Copy delay", zh: "复制等待延迟"),
+                     hint: L10n.tr("Seconds to wait for the selected text.", zh: "等待选中文本复制到剪贴板的秒数。"),
                      control: editableField(String(format: "%.2f", configuration.translation.copyKeystrokeDelay), field: .copyKeystrokeDelay, width: 90)), translationOn)
         ], into: &deps))
 
-        stack.addArrangedSubview(note("Provider endpoints other than the LLM Base URL, and prompts, remain JSONC-only."))
+        stack.addArrangedSubview(note(L10n.tr(
+            "Provider endpoints other than the LLM Base URL, and prompts, remain JSONC-only.",
+            zh: "除 LLM Base URL 外的其他服务商端点以及提示词模板仍仅在 JSONC 文件中配置。"
+        )))
         conditionalRows[.translation] = deps
         return scrollable(stack)
     }
@@ -790,13 +880,13 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         toolbar.orientation = .horizontal
         toolbar.alignment = .centerY
         toolbar.spacing = 10
-        let countLabel = NSTextField(labelWithString: "\(configuration.hotkeys.count) bindings")
+        let countLabel = NSTextField(labelWithString: L10n.format("%d bindings", zh: "共 %d 条快捷键", configuration.hotkeys.count))
         countLabel.font = .systemFont(ofSize: 12, weight: .medium)
         countLabel.textColor = .secondaryLabelColor
         hotkeyCountLabel = countLabel
         let toolbarSpacer = NSView()
         toolbarSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let add = NSButton(title: "Add", target: self, action: #selector(addHotkey))
+        let add = NSButton(title: L10n.tr("Add", zh: "添加"), target: self, action: #selector(addHotkey))
         add.bezelStyle = .rounded
         add.controlSize = .small
         add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
@@ -821,9 +911,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         header.distribution = .fill
         let iconHeader = NSTextField(labelWithString: "")
         iconHeader.widthAnchor.constraint(equalToConstant: 38).isActive = true
-        let triggerHeader = compactColumnHeader("Trigger", width: 120)
-        let actionHeader = compactColumnHeader("Action", width: 160)
-        let targetHeader = compactColumnHeader("Target", width: nil)
+        let triggerHeader = compactColumnHeader(L10n.tr("Trigger", zh: "触发键"), width: 120)
+        let actionHeader = compactColumnHeader(L10n.tr("Action", zh: "动作"), width: 160)
+        let targetHeader = compactColumnHeader(L10n.tr("Target", zh: "目标"), width: nil)
         let deleteHeader = NSTextField(labelWithString: "")
         deleteHeader.widthAnchor.constraint(equalToConstant: 28).isActive = true
         [iconHeader, triggerHeader, actionHeader, targetHeader, deleteHeader].forEach(header.addArrangedSubview)
@@ -870,15 +960,15 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         ])
         stack.addArrangedSubview(list)
 
-        stack.addArrangedSubview(section(header: "Scripting & applications", rows: [
-            (formRow(title: "Python executable",
-                     hint: "Runs script-backed hotkey actions.",
+        stack.addArrangedSubview(section(header: L10n.tr("Scripting & applications", zh: "脚本与应用"), rows: [
+            (formRow(title: L10n.tr("Python executable", zh: "Python 可执行文件"),
+                     hint: L10n.tr("Runs script-backed hotkey actions.", zh: "用于执行基于脚本的快捷键动作。"),
                      control: filePicker(configuration.scripting.pythonPath, field: .pythonPath)), nil),
             (formRow(title: "Finder",
-                     hint: "Application used by Toggle Finder.",
+                     hint: L10n.tr("Application used by Toggle Finder.", zh: "“切换 Finder”动作使用的应用。"),
                      control: filePicker(configuration.application.finderBundleIdentifier, field: .finderBundleIdentifier)), nil),
             (formRow(title: "Terminal",
-                     hint: "Application used by Toggle Terminal.",
+                     hint: L10n.tr("Application used by Toggle Terminal.", zh: "“切换 Terminal”动作使用的应用。"),
                      control: filePicker(configuration.application.terminalBundleIdentifier, field: .terminalBundleIdentifier)), nil)
         ], into: &deps))
         conditionalRows[.hotkeys] = deps
@@ -985,14 +1075,14 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         row.addArrangedSubview(target)
 
         let delete = NSButton(
-            image: NSImage(systemSymbolName: "trash", accessibilityDescription: "Delete hotkey") ?? NSImage(),
+            image: NSImage(systemSymbolName: "trash", accessibilityDescription: L10n.tr("Delete hotkey", zh: "删除快捷键")) ?? NSImage(),
             target: self,
             action: #selector(deleteHotkey(_:))
         )
         delete.tag = index
         delete.isBordered = false
         delete.contentTintColor = .secondaryLabelColor
-        delete.toolTip = "Delete this binding"
+        delete.toolTip = L10n.tr("Delete this binding", zh: "删除此快捷键")
         delete.widthAnchor.constraint(equalToConstant: 28).isActive = true
         delete.heightAnchor.constraint(equalToConstant: 28).isActive = true
         row.addArrangedSubview(delete)
@@ -1000,7 +1090,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     }
 
     private func reloadHotkeyTable(focusID: String? = nil) {
-        hotkeyCountLabel?.stringValue = "\(configuration.hotkeys.count) bindings"
+        hotkeyCountLabel?.stringValue = L10n.format("%d bindings", zh: "共 %d 条快捷键", configuration.hotkeys.count)
         hotkeyTableView?.reloadData()
         if let focusID { focusHotkeyRow(id: focusID) }
     }
@@ -1059,18 +1149,18 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
     private func hotkeyActionTitle(_ kind: HotkeyAction.Kind) -> String {
         switch kind {
-        case .focusApplication: "Focus Application"
-        case .simulateKeystroke: "Simulate Keystroke"
-        case .runScript: "Run Python Script"
-        case .translateSelection: "Translate Selection"
-        case .captureScreenshot: "Capture Screenshot"
-        case .toggleScreenRecording: "Toggle Screen Recording"
-        case .showClipboardHistory: "Clipboard History"
-        case .showFocusedWindowInfo: "Focused Window Info"
-        case .reloadConfiguration: "Reload Configuration"
-        case .toggleFinder: "Toggle Finder"
-        case .toggleTerminal: "Toggle Terminal"
-        case .callInterface: "Built-in Interface"
+        case .focusApplication: L10n.tr("Focus Application", zh: "聚焦应用")
+        case .simulateKeystroke: L10n.tr("Simulate Keystroke", zh: "模拟按键")
+        case .runScript: L10n.tr("Run Python Script", zh: "运行 Python 脚本")
+        case .translateSelection: L10n.tr("Translate Selection", zh: "翻译选中文本")
+        case .captureScreenshot: L10n.tr("Capture Screenshot", zh: "截取屏幕")
+        case .toggleScreenRecording: L10n.tr("Toggle Screen Recording", zh: "开始/停止录屏")
+        case .showClipboardHistory: L10n.tr("Clipboard History", zh: "剪贴板历史")
+        case .showFocusedWindowInfo: L10n.tr("Focused Window Info", zh: "当前窗口信息")
+        case .reloadConfiguration: L10n.tr("Reload Configuration", zh: "重新加载配置")
+        case .toggleFinder: L10n.tr("Toggle Finder", zh: "切换 Finder")
+        case .toggleTerminal: L10n.tr("Toggle Terminal", zh: "切换 Terminal")
+        case .callInterface: L10n.tr("Built-in Interface", zh: "内置接口")
         }
     }
 
@@ -1091,7 +1181,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         switch binding.action.kind {
         case .focusApplication:
             let button = NSButton(
-                title: selectedApplicationName(for: binding.action) ?? "Choose Application…",
+                title: selectedApplicationName(for: binding.action) ?? L10n.tr("Choose Application…", zh: "选择应用…"),
                 target: self,
                 action: #selector(chooseHotkeyTarget(_:))
             )
@@ -1106,7 +1196,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             return button
         case .runScript:
             let name = binding.action.path.map { URL(fileURLWithPath: $0).lastPathComponent }
-                ?? "Choose Python Script…"
+                ?? L10n.tr("Choose Python Script…", zh: "选择 Python 脚本…")
             let button = NSButton(title: name, target: self, action: #selector(chooseHotkeyTarget(_:)))
             button.tag = index
             button.bezelStyle = .rounded
@@ -1271,13 +1361,13 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         panel.resolvesAliases = true
         switch original.action.kind {
         case .focusApplication:
-            panel.title = "Choose an Application"
-            panel.prompt = "Choose"
+            panel.title = L10n.tr("Choose an Application", zh: "选择应用")
+            panel.prompt = L10n.tr("Choose", zh: "选择")
             panel.allowedContentTypes = [.application]
             panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         case .runScript:
-            panel.title = "Choose a Python Script"
-            panel.prompt = "Choose"
+            panel.title = L10n.tr("Choose a Python Script", zh: "选择 Python 脚本")
+            panel.prompt = L10n.tr("Choose", zh: "选择")
             if let python = UTType(filenameExtension: "py") { panel.allowedContentTypes = [python] }
         default:
             return
@@ -1326,20 +1416,20 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         var deps: [ConditionalRow] = []
         let capture = configuration.capture.sanitized
 
-        stack.addArrangedSubview(section(header: "Screenshot", rows: [
+        stack.addArrangedSubview(section(header: L10n.tr("Screenshot", zh: "截图"), rows: [
             (formRow(
-                title: "Copy by default",
-                hint: "Return and ⌘C still copy even when this is off.",
+                title: L10n.tr("Copy by default", zh: "默认复制到剪贴板"),
+                hint: L10n.tr("Return and ⌘C still copy even when this is off.", zh: "即使关闭此项，按 Return 或 ⌘C 仍会复制。"),
                 control: boolSwitch(tag: 30, on: capture.copyScreenshotToClipboard, action: #selector(toggleCopyScreenshot))
             ), nil),
             (formRow(
-                title: "Save to disk",
-                hint: "Used by the Save button after annotation.",
+                title: L10n.tr("Save to disk", zh: "保存到磁盘"),
+                hint: L10n.tr("Used by the Save button after annotation.", zh: "标注解完后点击“保存”按钮时使用。"),
                 control: boolSwitch(tag: 31, on: capture.saveScreenshotToDisk, action: #selector(toggleSaveScreenshot))
             ), nil),
             (formRow(
-                title: "Save directory",
-                hint: "PNG files are written here when Save is used.",
+                title: L10n.tr("Save directory", zh: "保存目录"),
+                hint: L10n.tr("PNG files are written here when Save is used.", zh: "点击“保存”时 PNG 文件将写入此目录。"),
                 control: directoryPicker(capture.screenshotSaveDirectory, field: .screenshotSaveDirectory)
             ), { $0.capture.saveScreenshotToDisk })
         ], into: &deps))
@@ -1355,45 +1445,48 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         resolution.action = #selector(changeRecordingResolution(_:))
         resolution.widthAnchor.constraint(equalToConstant: 170).isActive = true
 
-        stack.addArrangedSubview(section(header: "Screen Recording", rows: [
+        stack.addArrangedSubview(section(header: L10n.tr("Screen Recording", zh: "屏幕录制"), rows: [
             (formRow(
-                title: "Save directory",
-                hint: "MP4 recordings are written here.",
+                title: L10n.tr("Save directory", zh: "保存目录"),
+                hint: L10n.tr("MP4 recordings are written here.", zh: "MP4 录屏文件将写入此目录。"),
                 control: directoryPicker(capture.recordingSaveDirectory, field: .recordingSaveDirectory)
             ), nil),
             (formRow(
-                title: "Resolution",
-                hint: "Energy caps the long edge near 1280 px.",
+                title: L10n.tr("Resolution", zh: "分辨率"),
+                hint: L10n.tr("Energy caps the long edge near 1280 px.", zh: "节能模式会将长边限制在 1280 px 左右。"),
                 control: resolution
             ), nil),
             (formRow(
-                title: "Frame rate",
-                hint: "8…30 fps. Lower values use less power.",
+                title: L10n.tr("Frame rate", zh: "帧率"),
+                hint: L10n.tr("8…30 fps. Lower values use less power.", zh: "8…30 FPS，较低帧率更省电。"),
                 control: editableField(String(capture.recordingFrameRate), field: .recordingFrameRate, width: 90)
             ), nil),
             (formRow(
-                title: "Bitrate (kbps)",
-                hint: "800…20000. Keep this modest for long recordings.",
+                title: L10n.tr("Bitrate (kbps)", zh: "码率 (kbps)"),
+                hint: L10n.tr("800…20000. Keep this modest for long recordings.", zh: "800…20000，长时间录制建议保持适中码率。"),
                 control: editableField(String(capture.recordingBitrateKbps), field: .recordingBitrateKbps, width: 90)
             ), nil),
             (formRow(
-                title: "System audio",
-                hint: "Requires Screen Recording permission.",
+                title: L10n.tr("System audio", zh: "系统音频"),
+                hint: L10n.tr("Requires Screen Recording permission.", zh: "需要“屏幕录制”权限。"),
                 control: boolSwitch(tag: 32, on: capture.captureSystemAudio, action: #selector(toggleSystemAudio))
             ), nil),
             (formRow(
-                title: "Microphone",
-                hint: "Turning this on shows the system Allow dialog.",
+                title: L10n.tr("Microphone", zh: "麦克风"),
+                hint: L10n.tr("Turning this on shows the system Allow dialog.", zh: "开启后将弹出系统麦克风授权对话框。"),
                 control: microphoneControls(on: capture.captureMicrophone)
             ), nil),
             (formRow(
-                title: "Show cursor",
-                hint: "Include the pointer in recorded frames.",
+                title: L10n.tr("Show cursor", zh: "显示鼠标指针"),
+                hint: L10n.tr("Include the pointer in recorded frames.", zh: "在录屏画面中包含鼠标指针。"),
                 control: boolSwitch(tag: 34, on: capture.showMouseCursorInRecording, action: #selector(toggleRecordingCursor))
             ), nil)
         ], into: &deps))
 
-        stack.addArrangedSubview(note("Defaults: ⌥P screenshot, ⌥G toggle recording. Recording prefers low FPS, capped resolution, H.264 Baseline, and shallow capture queues."))
+        stack.addArrangedSubview(note(L10n.tr(
+            "Defaults: ⌥P screenshot, ⌥G toggle recording. Recording prefers low FPS, capped resolution, H.264 Baseline, and shallow capture queues.",
+            zh: "默认快捷键：⌥P 截图，⌥G 开始/停止录屏。录屏默认采用低 FPS、分辨率上限、H.264 Baseline 与浅捕获队列以降低功耗。"
+        )))
         conditionalRows[.capture] = deps
         return scrollable(stack)
     }
@@ -1402,67 +1495,70 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         let stack = pageStack()
         let clipboard = configuration.clipboard.sanitized
         var deps: [ConditionalRow] = []
-        stack.addArrangedSubview(section(header: "Clipboard History", rows: [
+        stack.addArrangedSubview(section(header: L10n.tr("Clipboard History", zh: "剪贴板历史"), rows: [
             (formRow(
-                title: "Enable history",
-                hint: "Record copies until the history limit. Pinned items stay.",
+                title: L10n.tr("Enable history", zh: "启用剪贴板历史"),
+                hint: L10n.tr("Record copies until the history limit. Pinned items stay.", zh: "记录复制内容直至达到上限，固定条目不会被清理。"),
                 control: boolSwitch(tag: 40, on: clipboard.enabled, action: #selector(toggleClipboardEnabled))
             ), nil),
             (formRow(
-                title: "Paste automatically",
-                hint: "Option-Return copies the item and sends Command-V.",
+                title: L10n.tr("Paste automatically", zh: "自动粘贴"),
+                hint: L10n.tr("Option-Return copies the item and sends Command-V.", zh: "按 Option-Return 复制条目并自动发送 Command-V。"),
                 control: boolSwitch(tag: 41, on: clipboard.pasteAutomatically, action: #selector(toggleClipboardPaste))
             ), nil),
             (formRow(
-                title: "Show footer",
-                hint: "Keyboard hints at the bottom of the history panel.",
+                title: L10n.tr("Show footer", zh: "显示底部提示栏"),
+                hint: L10n.tr("Keyboard hints at the bottom of the history panel.", zh: "在历史面板底部显示快捷键提示。"),
                 control: boolSwitch(tag: 42, on: clipboard.showFooter, action: #selector(toggleClipboardFooter))
             ), nil),
             (formRow(
-                title: "History size",
-                hint: "Unpinned items kept, 10...10000.",
+                title: L10n.tr("History size", zh: "历史条数上限"),
+                hint: L10n.tr("Unpinned items kept, 10...10000.", zh: "保留的未固定条目数量（10…10000）。"),
                 control: editableField(String(clipboard.historySize), field: .clipboardHistorySize, width: 90)
             ), nil),
             (formRow(
-                title: "Check interval",
-                hint: "Seconds between pasteboard polls, 0.1...5.",
+                title: L10n.tr("Check interval", zh: "轮询间隔"),
+                hint: L10n.tr("Seconds between pasteboard polls, 0.1...5.", zh: "检查系统剪贴板的间隔秒数（0.1…5）。"),
                 control: editableField(String(clipboard.checkInterval), field: .clipboardCheckInterval, width: 90)
             ), nil),
             (formRow(
-                title: "Clear system clipboard",
-                hint: "Reserved for a future clear-history action that also empties the pasteboard.",
+                title: L10n.tr("Clear system clipboard", zh: "同步清空系统剪贴板"),
+                hint: L10n.tr("Reserved for a future clear-history action that also empties the pasteboard.", zh: "清空历史记录时同时清空系统剪贴板。"),
                 control: boolSwitch(tag: 43, on: clipboard.clearSystemClipboard, action: #selector(toggleClipboardClearSystem))
             ), nil)
         ], into: &deps))
 
-        stack.addArrangedSubview(section(header: "Ignore", rows: [
+        stack.addArrangedSubview(section(header: L10n.tr("Ignore", zh: "忽略规则"), rows: [
             (formRow(
-                title: "Ignore copies",
-                hint: "Pause recording. Option-click the status item ignores only the next copy.",
+                title: L10n.tr("Ignore copies", zh: "暂停记录"),
+                hint: L10n.tr("Pause recording. Option-click the status item ignores only the next copy.", zh: "暂停记录复制内容。按住 Option 点击菜单栏图标可仅忽略下一次复制。"),
                 control: boolSwitch(tag: 44, on: clipboard.ignoreEvents, action: #selector(toggleClipboardIgnore))
             ), nil),
             (formRow(
-                title: "Only listed apps",
-                hint: "When on, ignored apps becomes an allow list of bundle identifiers.",
+                title: L10n.tr("Only listed apps", zh: "仅记录列表中的应用"),
+                hint: L10n.tr("When on, ignored apps becomes an allow list of bundle identifiers.", zh: "开启后，下方应用列表将作为允许列表（Bundle ID）。"),
                 control: boolSwitch(tag: 45, on: clipboard.ignoreAllAppsExceptListed, action: #selector(toggleClipboardAllowList))
             ), nil),
             (formRow(
-                title: "Applications",
-                hint: "Bundle identifiers, one per line.",
+                title: L10n.tr("Applications", zh: "应用列表"),
+                hint: L10n.tr("Bundle identifiers, one per line.", zh: "每行填写一个 Bundle ID。"),
                 control: multilineField(clipboard.ignoredApps.joined(separator: "\n"), field: .clipboardIgnoredApps)
             ), nil),
             (formRow(
-                title: "Pasteboard types",
-                hint: "Extra types to ignore. Transient, concealed, and auto-generated types are always ignored.",
+                title: L10n.tr("Pasteboard types", zh: "剪贴板类型"),
+                hint: L10n.tr("Extra types to ignore. Transient, concealed, and auto-generated types are always ignored.", zh: "额外忽略的 Pasteboard 类型。临时、隐藏与自动生成类型始终被忽略。"),
                 control: multilineField(clipboard.ignoredPasteboardTypes.joined(separator: "\n"), field: .clipboardIgnoredTypes)
             ), nil),
             (formRow(
-                title: "Ignore regex",
-                hint: "One regular expression per line, matched against plain text.",
+                title: L10n.tr("Ignore regex", zh: "忽略正则表达式"),
+                hint: L10n.tr("One regular expression per line, matched against plain text.", zh: "每行一个正则表达式，用于匹配纯文本内容。"),
                 control: multilineField(clipboard.ignoreRegex.joined(separator: "\n"), field: .clipboardIgnoreRegex)
             ), nil)
         ], into: &deps))
-        stack.addArrangedSubview(note("Default shortcut is Command-Shift-C. Change it on the Hotkeys tab. Return copies, Option-Return pastes, Option-Shift-Return pastes plain text, Option-P pins, Option-Delete removes an item."))
+        stack.addArrangedSubview(note(L10n.tr(
+            "Default shortcut is Command-Shift-C. Change it on the Hotkeys tab. Return copies, Option-Return pastes, Option-Shift-Return pastes plain text, Option-P pins, Option-Delete removes an item.",
+            zh: "默认快捷键为 Command-Shift-C，可在“快捷键”标签页修改。Return 复制，Option-Return 粘贴，Option-Shift-Return 粘贴纯文本，Option-P 固定，Option-Delete 删除条目。"
+        )))
         return scrollable(stack)
     }
 
@@ -1530,7 +1626,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         row.spacing = 8
         row.alignment = .centerY
         let toggle = boolSwitch(tag: 33, on: on, action: #selector(toggleMicrophone))
-        let request = NSButton(title: "Request Access...", target: self, action: #selector(requestMicrophoneAccess))
+        let request = NSButton(title: L10n.tr("Request Access...", zh: "请求权限…"), target: self, action: #selector(requestMicrophoneAccess))
         request.bezelStyle = .rounded
         request.controlSize = .small
         row.addArrangedSubview(toggle)
@@ -1565,19 +1661,22 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         let prior = MicrophonePermission.authorizationState()
         if prior == .authorized {
             TransientAlertPresenter.shared.show(
-                title: "Microphone Ready",
-                body: "TSMacTools already has Microphone access (state=\(prior.displayName))."
+                title: L10n.tr("Microphone Ready", zh: "麦克风已就绪"),
+                body: L10n.format("TSMacTools already has Microphone access (state=%@).", zh: "TSMacTools 已获得麦克风访问权限（state=%@）。", prior.displayName)
             )
             return
         }
 
         if prior == .denied || prior == .restricted {
             let alert = NSAlert()
-            alert.messageText = "Microphone Still \(prior.displayName.capitalized)"
-            alert.informativeText =
-                "macOS still reports \(prior.displayName) for this process, so System Settings will not offer an Add button.\n\n1. Fully quit TSMacTools (status item ▸ Quit)\n2. Run: tccutil reset Microphone local.clearain.MacTools\n3. Relaunch this same app binary\n4. Click Request Access... again and choose Allow on the system dialog\n\nOpening Settings alone cannot register the app."
-            alert.addButton(withTitle: "OK")
-            alert.addButton(withTitle: "Open Settings Anyway")
+            alert.messageText = L10n.format("Microphone Still %@", zh: "麦克风权限仍为 %@", prior.displayName.capitalized)
+            alert.informativeText = L10n.format(
+                "macOS still reports %@ for this process, so System Settings will not offer an Add button.\n\n1. Fully quit TSMacTools (status item ▸ Quit)\n2. Run: tccutil reset Microphone local.clearain.MacTools\n3. Relaunch this same app binary\n4. Click Request Access... again and choose Allow on the system dialog\n\nOpening Settings alone cannot register the app.",
+                zh: "macOS 仍将当前进程报告为 %@，系统设置中不会提供添加按钮。\n\n1. 完全退出 TSMacTools（菜单栏图标 ▸ 退出）\n2. 在终端运行：tccutil reset Microphone local.clearain.MacTools\n3. 重新启动同一个应用\n4. 再次点击“请求权限…”并在系统弹窗中选择“允许”\n\n仅打开系统设置无法注册该应用。",
+                prior.displayName
+            )
+            alert.addButton(withTitle: L10n.tr("OK", zh: "好"))
+            alert.addButton(withTitle: L10n.tr("Open Settings Anyway", zh: "仍要打开系统设置"))
             if alert.runModal() == .alertSecondButtonReturn {
                 openMicrophoneSettings()
             }
@@ -1592,8 +1691,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
                 showPage(.capture, rebuild: true, animated: false)
             }
             TransientAlertPresenter.shared.show(
-                title: "Microphone Allowed",
-                body: "Microphone access is enabled for TSMacTools."
+                title: L10n.tr("Microphone Allowed", zh: "已允许麦克风访问"),
+                body: L10n.tr("Microphone access is enabled for TSMacTools.", zh: "已为 TSMacTools 开启麦克风访问权限。")
             )
             return
         }
@@ -1601,19 +1700,25 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         let alert = NSAlert()
         switch after {
         case .denied, .restricted:
-            alert.messageText = "Microphone Access \(after.displayName.capitalized)"
-            alert.informativeText =
-                "The system dialog returned \(after.displayName). TSMacTools should now appear under System Settings ▸ Privacy & Security ▸ Microphone. If it still does not, quit the app and request again after `tccutil reset Microphone local.clearain.MacTools`."
-            alert.addButton(withTitle: "Open System Settings")
-            alert.addButton(withTitle: "OK")
+            alert.messageText = L10n.format("Microphone Access %@", zh: "麦克风访问：%@", after.displayName.capitalized)
+            alert.informativeText = L10n.format(
+                "The system dialog returned %@. TSMacTools should now appear under System Settings ▸ Privacy & Security ▸ Microphone. If it still does not, quit the app and request again after `tccutil reset Microphone local.clearain.MacTools`.",
+                zh: "系统对话框返回 %@。现在 TSMacTools 应出现在“系统设置 ▸ 隐私与安全性 ▸ 麦克风”中。如未出现，请退出应用并执行 `tccutil reset Microphone local.clearain.MacTools` 后重试。",
+                after.displayName
+            )
+            alert.addButton(withTitle: L10n.tr("Open System Settings", zh: "打开系统设置"))
+            alert.addButton(withTitle: L10n.tr("OK", zh: "好"))
             if alert.runModal() == .alertFirstButtonReturn {
                 openMicrophoneSettings()
             }
         case .notDetermined, .unknown, .authorized:
-            alert.messageText = "Microphone Dialog Did Not Appear"
-            alert.informativeText =
-                "TCC state is still \(after.displayName), so System Settings will stay empty. Keep TSMacTools frontmost, click Request Access... again, and watch for the Allow dialog. Do not expect a manual Add button in Settings."
-            alert.addButton(withTitle: "OK")
+            alert.messageText = L10n.tr("Microphone Dialog Did Not Appear", zh: "未弹出麦克风授权对话框")
+            alert.informativeText = L10n.format(
+                "TCC state is still %@, so System Settings will stay empty. Keep TSMacTools frontmost, click Request Access... again, and watch for the Allow dialog. Do not expect a manual Add button in Settings.",
+                zh: "TCC 状态仍为 %@，系统设置列表会保持为空。请保持 TSMacTools 在前台，再次点击“请求权限…”并留意系统授权弹窗。",
+                after.displayName
+            )
+            alert.addButton(withTitle: L10n.tr("OK", zh: "好"))
             alert.runModal()
         }
     }
@@ -1713,23 +1818,23 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         preset.widthAnchor.constraint(equalToConstant: 140).isActive = true
         presetPopup = preset
 
-        stack.addArrangedSubview(section(header: "Smooth scrolling", rows: [
-            (formRow(title: "Enable smooth mouse scrolling",
+        stack.addArrangedSubview(section(header: L10n.tr("Smooth scrolling", zh: "平滑滚动"), rows: [
+            (formRow(title: L10n.tr("Enable smooth mouse scrolling", zh: "启用鼠标平滑滚动"),
                      control: boolSwitch(tag: 10, on: configuration.scroll.enabled, action: #selector(scrollToggleChanged(_:)))), nil),
-            (formRow(title: "Curve",
+            (formRow(title: L10n.tr("Curve", zh: "滚动曲线"),
                      hint: configuration.scroll.preset.summary,
                      control: preset,
                      hintLabel: { self.presetSummary = $0 }), scrollOn),
-            (formRow(title: "Smooth vertical wheel",
+            (formRow(title: L10n.tr("Smooth vertical wheel", zh: "平滑垂直滚轮"),
                      control: boolSwitch(tag: 11, on: configuration.scroll.smoothVertical, action: #selector(scrollToggleChanged(_:)))), scrollOn),
-            (formRow(title: "Smooth horizontal wheel",
+            (formRow(title: L10n.tr("Smooth horizontal wheel", zh: "平滑水平滚轮"),
                      control: boolSwitch(tag: 12, on: configuration.scroll.smoothHorizontal, action: #selector(scrollToggleChanged(_:)))), scrollOn),
-            (formRow(title: "Reverse vertical direction",
+            (formRow(title: L10n.tr("Reverse vertical direction", zh: "反转垂直滚动方向"),
                      control: boolSwitch(tag: 13, on: configuration.scroll.reverseVertical, action: #selector(scrollToggleChanged(_:)))), scrollOn),
-            (formRow(title: "Reverse horizontal direction",
+            (formRow(title: L10n.tr("Reverse horizontal direction", zh: "反转水平滚动方向"),
                      control: boolSwitch(tag: 14, on: configuration.scroll.reverseHorizontal, action: #selector(scrollToggleChanged(_:)))), scrollOn),
-            (formRow(title: "Leave trackpad gestures untouched",
-                     hint: "Native trackpad and Magic Mouse gestures bypass the mouse engine.",
+            (formRow(title: L10n.tr("Leave trackpad gestures untouched", zh: "不接管触控板手势"),
+                     hint: L10n.tr("Native trackpad and Magic Mouse gestures bypass the mouse engine.", zh: "原生触控板与 Magic Mouse 手势将直接绕过平滑引擎。"),
                      control: boolSwitch(tag: 15, on: configuration.scroll.excludeTrackpad, action: #selector(scrollToggleChanged(_:)))), scrollOn)
         ], into: &deps))
 
@@ -1745,27 +1850,30 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         deadZoneSlider = deadZone.slider; deadZoneValue = deadZone.value
         updateTuningLabels()
 
-        let tuning = section(header: "Curve tuning", rows: [
-            (formRow(title: "Step",
-                     hint: "Minimum distance produced by one wheel notch.",
+        let tuning = section(header: L10n.tr("Curve tuning", zh: "曲线微调"), rows: [
+            (formRow(title: L10n.tr("Step", zh: "步长"),
+                     hint: L10n.tr("Minimum distance produced by one wheel notch.", zh: "单格滚轮触发的最小滚动距离。"),
                      control: step.view), nil),
-            (formRow(title: "Speed",
-                     hint: "Overall distance multiplier.",
+            (formRow(title: L10n.tr("Speed", zh: "速度"),
+                     hint: L10n.tr("Overall distance multiplier.", zh: "整体滚动距离倍率。"),
                      control: speed.view), nil),
-            (formRow(title: "Duration",
-                     hint: "Time for approximately 99% of the momentum tail.",
+            (formRow(title: L10n.tr("Duration", zh: "持续时间"),
+                     hint: L10n.tr("Time for approximately 99% of the momentum tail.", zh: "约 99% 惯性尾段完成所需的时间。"),
                      control: duration.view), nil),
-            (formRow(title: "Acceleration",
-                     hint: "Adds bounded speed during a rapid wheel burst.",
+            (formRow(title: L10n.tr("Acceleration", zh: "加速度"),
+                     hint: L10n.tr("Adds bounded speed during a rapid wheel burst.", zh: "快速连续滚动时增加有上限的加速倍率。"),
                      control: acceleration.view), nil),
-            (formRow(title: "Stop threshold",
-                     hint: "Ends a tail once remaining movement is visually negligible.",
+            (formRow(title: L10n.tr("Stop threshold", zh: "停止阈值 (Dead Zone)"),
+                     hint: L10n.tr("Ends a tail once remaining movement is visually negligible.", zh: "当剩余位移在视觉上可忽略时提前结束惯性尾段。"),
                      control: deadZone.view), nil)
         ], into: &deps)
         deps.append(ConditionalRow(condition: customTuning, setHidden: { hidden in tuning.isHidden = hidden }))
         stack.addArrangedSubview(tuning)
 
-        stack.addArrangedSubview(note("Select Custom to fine-tune individual curve values. Precise, Balanced, Fluid, and Glide are TSMacTools presets, not Mos or Smooze compatibility claims."))
+        stack.addArrangedSubview(note(L10n.tr(
+            "Select Custom to fine-tune individual curve values. Precise, Balanced, Fluid, and Glide are TSMacTools presets, not Mos or Smooze compatibility claims.",
+            zh: "选择“自定义”可微调各项曲线参数。精准、均衡、流畅与顺滑惯性为 TSMacTools 自有预设。"
+        )))
         conditionalRows[.scrolling] = deps
         return scrollable(stack)
     }
@@ -1828,7 +1936,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         stack.alignment = .centerY
         stack.spacing = 8
 
-        let button = NSButton(title: "Refresh models", target: self, action: #selector(refreshModelsClicked(_:)))
+        let button = NSButton(title: L10n.tr("Refresh models", zh: "刷新模型"), target: self, action: #selector(refreshModelsClicked(_:)))
         button.bezelStyle = .rounded
         button.controlSize = .small
         button.isEnabled = !isRefreshingModels
@@ -1864,7 +1972,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         if let model = llmModels.first(where: { $0.id == configuration.translation.model }),
            let budget = TranslationTokenBudget.derived(from: model) {
             label.stringValue = budget.summary
-            label.toolTip = "Synced from /v1/models for \(model.id)"
+            label.toolTip = L10n.format("Synced from /v1/models for %@", zh: "已从 /v1/models 同步（%@）", model.id)
             return
         }
         if configuration.translation.contextWindowTokens > 0 {
@@ -1872,12 +1980,12 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
                 contextWindowTokens: configuration.translation.contextWindowTokens,
                 outputTokenLimit: configuration.translation.outputTokenLimit,
                 requestTokenLimit: configuration.translation.requestTokenLimit
-            ).summary + " (saved)"
-            label.toolTip = "Waiting for /v1/models; showing the last saved values."
+            ).summary + L10n.tr(" (saved)", zh: "（已保存）")
+            label.toolTip = L10n.tr("Waiting for /v1/models; showing the last saved values.", zh: "正在等待 /v1/models，当前显示上次保存的数值。")
             return
         }
-        label.stringValue = "Unavailable until /v1/models loads"
-        label.toolTip = "Select a reachable Base URL and refresh the model catalog."
+        label.stringValue = L10n.tr("Unavailable until /v1/models loads", zh: "等待 /v1/models 加载")
+        label.toolTip = L10n.tr("Select a reachable Base URL and refresh the model catalog.", zh: "请填写可访问的 Base URL 并刷新模型目录。")
     }
 
     @objc private func refreshModelsClicked(_ sender: NSButton) {
@@ -1971,7 +2079,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         popup.removeAllItems()
         let models = LLMModelCatalog.chatCompletionModels(in: llmModels)
         if models.isEmpty {
-            let title = current.isEmpty ? "No models loaded" : current
+            let title = current.isEmpty ? L10n.tr("No models loaded", zh: "尚未加载模型") : current
             popup.addItem(withTitle: title)
             popup.lastItem?.representedObject = current
             popup.lastItem?.toolTip = title
@@ -1987,7 +2095,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             popup.lastItem?.toolTip = model.menuTitle
         }
         if !models.contains(where: { $0.id == current }), !current.isEmpty {
-            let customTitle = "\(current) (custom)"
+            let customTitle = current + L10n.tr(" (custom)", zh: "（自定义）")
             popup.insertItem(withTitle: customTitle, at: 0)
             popup.item(at: 0)?.representedObject = current
             popup.item(at: 0)?.toolTip = customTitle
@@ -2020,14 +2128,14 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         for level in levels {
             let title: String
             switch level {
-            case "none", "off": title = "Off (\(level))"
+            case "none", "off": title = L10n.format("Off (%@)", zh: "关闭 (%@)", level)
             default: title = level
             }
             popup.addItem(withTitle: title)
             popup.lastItem?.representedObject = level
         }
         if !levels.contains(current) {
-            popup.insertItem(withTitle: "\(current) (saved)", at: 0)
+            popup.insertItem(withTitle: current + L10n.tr(" (saved)", zh: "（已保存）"), at: 0)
             popup.item(at: 0)?.representedObject = current
         }
         if let index = popup.itemArray.firstIndex(where: { ($0.representedObject as? String) == current }) {
@@ -2042,7 +2150,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         guard configuration.translation.provider == "llm" else { return }
         guard let modelsURLString = TranslationEndpoint.modelsURL(from: configuration.translation.endpoint),
               let modelsURL = URL(string: modelsURLString) else {
-            modelsStatusLabel?.stringValue = "Invalid Base URL"
+            modelsStatusLabel?.stringValue = L10n.tr("Invalid Base URL", zh: "无效的 Base URL")
             return
         }
         modelsFetchGeneration += 1
@@ -2050,7 +2158,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         isRefreshingModels = true
         modelsRefreshButton?.isEnabled = false
         if userInitiated {
-            modelsStatusLabel?.stringValue = "Loading…"
+            modelsStatusLabel?.stringValue = L10n.tr("Loading…", zh: "正在加载…")
         }
         let apiKey = configuration.translation.apiKey
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -2079,7 +2187,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
                 case .success(let models):
                     self.llmModels = models
                     let chatModels = LLMModelCatalog.chatCompletionModels(in: models)
-                    self.modelsStatusLabel?.stringValue = "\(chatModels.count) chat models"
+                    self.modelsStatusLabel?.stringValue = L10n.format("%d chat models", zh: "共 %d 个对话模型", chatModels.count)
                     self.rebuildModelPopup()
                     if chatModels.contains(where: { $0.id == self.configuration.translation.model }) {
                         // Only persist derived budgets when /v1/models actually changes them.
@@ -2094,7 +2202,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
                         self.refreshModelLimitsLabel()
                     }
                 case .failure(let error):
-                    self.modelsStatusLabel?.stringValue = userInitiated ? error.localizedDescription : "Models unavailable"
+                    self.modelsStatusLabel?.stringValue = userInitiated ? error.localizedDescription : L10n.tr("Models unavailable", zh: "无法获取模型列表")
                     self.rebuildModelPopup()
                     self.rebuildThinkingLevelPopup()
                     self.refreshModelLimitsLabel()
@@ -2133,7 +2241,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             persist { $0.windowSwitcher.maxVisibleRows = value }
         case .switcherDisplayDelay:
             guard let value = TimeInterval(rawValue), WindowSwitcherSettings.displayDelayRange.contains(value) else {
-                throw MutationError.invalidValue("Display delay must be between 0 and 2 seconds.")
+                throw MutationError.invalidValue(L10n.tr("Display delay must be between 0 and 2 seconds.", zh: "显示延迟必须在 0 到 2 秒之间。"))
             }
             persist { $0.windowSwitcher.displayDelay = value }
         case .pythonPath:
@@ -2162,7 +2270,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             persist { $0.translation.googleTargetLanguageForChinese = value }
         case .copyKeystrokeDelay:
             guard let value = Double(rawValue), value >= 0 else {
-                throw MutationError.invalidValue("Copy delay must be a non-negative number.")
+                throw MutationError.invalidValue(L10n.tr("Copy delay must be a non-negative number.", zh: "复制延迟必须为非负数。"))
             }
             persist { $0.translation.copyKeystrokeDelay = value }
         case .endpoint:
@@ -2190,7 +2298,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             persist { $0.translation.outputTokenLimit = value }
         case .requestTokenLimit:
             guard let value = Int(rawValue), value >= 0 else {
-                throw MutationError.invalidValue("Request tokens must be zero or a positive integer.")
+                throw MutationError.invalidValue(L10n.tr("Request tokens must be zero or a positive integer.", zh: "单次请求 Token 上限必须为 0 或正整数。"))
             }
             persist { $0.translation.requestTokenLimit = value }
         case .apiKey:
@@ -2222,7 +2330,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             persist { $0.clipboard.historySize = value }
         case .clipboardCheckInterval:
             guard let value = Double(rawValue), ClipboardSettings.checkIntervalRange.contains(value) else {
-                throw MutationError.invalidValue("Check interval must be between 0.1 and 5 seconds.")
+                throw MutationError.invalidValue(L10n.tr("Check interval must be between 0.1 and 5 seconds.", zh: "轮询间隔必须在 0.1 到 5 秒之间。"))
             }
             persist { $0.clipboard.checkInterval = value }
         case .clipboardIgnoredApps:
@@ -2241,21 +2349,21 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     private func requiredText(_ rawValue: String, name: String) throws -> String {
         let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else {
-            throw MutationError.invalidValue("\(name) cannot be empty.")
+            throw MutationError.invalidValue(L10n.format("%@ cannot be empty.", zh: "%@ 不能为空。", name))
         }
         return value
     }
 
     private func positiveInt(_ rawValue: String, name: String) throws -> Int {
         guard let value = Int(rawValue), value > 0 else {
-            throw MutationError.invalidValue("\(name) must be a positive integer.")
+            throw MutationError.invalidValue(L10n.format("%@ must be a positive integer.", zh: "%@ 必须为正整数。", name))
         }
         return value
     }
 
     private func boundedInt(_ rawValue: String, name: String, range: ClosedRange<Int>) throws -> Int {
         guard let value = Int(rawValue), range.contains(value) else {
-            throw MutationError.invalidValue("\(name) must be between \(range.lowerBound) and \(range.upperBound).")
+            throw MutationError.invalidValue(L10n.format("%@ must be between %d and %d.", zh: "%@ 必须在 %d 到 %d 之间。", name, range.lowerBound, range.upperBound))
         }
         return value
     }
@@ -2706,7 +2814,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         textField.isBezeled = true
         textField.bezelStyle = .roundedBezel
         textField.lineBreakMode = .byTruncatingMiddle
-        textField.placeholderString = secure ? "Not configured" : nil
+        textField.placeholderString = secure ? L10n.tr("Not configured", zh: "未配置") : nil
         textField.widthAnchor.constraint(equalToConstant: width).isActive = true
         return textField
     }
@@ -2834,7 +2942,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             }
             let compactSuffix = compact ? "-compact" : ""
             let outputURL = directoryURL.appendingPathComponent(
-                "settings-\(page.title.lowercased())-\(appearanceSuffix)\(compactSuffix).png"
+                "settings-\(page.fileSlug)-\(appearanceSuffix)\(compactSuffix).png"
             )
             try png.write(to: outputURL, options: [.atomic])
             outputURLs.append(outputURL)
@@ -2955,22 +3063,25 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
     private func hotkeyActionDescription(_ action: HotkeyAction) -> String {
         if action.isSelectedTextTranslation {
-            return "Translate selected text"
+            return L10n.tr("Translate selected text", zh: "翻译选中文本")
         }
         return switch action.kind {
-        case .focusApplication: "Focus · \(URL(fileURLWithPath: action.path ?? "Application").deletingPathExtension().lastPathComponent)"
-        case .showFocusedWindowInfo: "Show focused window info"
-        case .translateSelection: "Translate selected text"
-        case .captureScreenshot: "Capture annotated screenshot"
-        case .toggleScreenRecording: "Start or stop screen recording"
-        case .showClipboardHistory: "Show clipboard history"
-        case .toggleFinder: "Toggle Finder"
-        case .toggleTerminal: "Toggle Terminal"
-        case .reloadConfiguration: "Reload configuration"
-        case .runScript: "Script · \(action.function ?? URL(fileURLWithPath: action.path ?? "Script").lastPathComponent)"
-        case .callInterface: "Interface · \(action.interfaceName ?? "Unknown")"
+        case .focusApplication:
+            L10n.format("Focus · %@", zh: "聚焦 · %@", URL(fileURLWithPath: action.path ?? L10n.tr("Application", zh: "应用")).deletingPathExtension().lastPathComponent)
+        case .showFocusedWindowInfo: L10n.tr("Show focused window info", zh: "显示当前窗口信息")
+        case .translateSelection: L10n.tr("Translate selected text", zh: "翻译选中文本")
+        case .captureScreenshot: L10n.tr("Capture annotated screenshot", zh: "截图并标注")
+        case .toggleScreenRecording: L10n.tr("Start or stop screen recording", zh: "开始或停止录屏")
+        case .showClipboardHistory: L10n.tr("Show clipboard history", zh: "显示剪贴板历史")
+        case .toggleFinder: L10n.tr("Toggle Finder", zh: "切换 Finder")
+        case .toggleTerminal: L10n.tr("Toggle Terminal", zh: "切换 Terminal")
+        case .reloadConfiguration: L10n.tr("Reload configuration", zh: "重新加载配置")
+        case .runScript:
+            L10n.format("Script · %@", zh: "脚本 · %@", action.function ?? URL(fileURLWithPath: action.path ?? L10n.tr("Script", zh: "脚本")).lastPathComponent)
+        case .callInterface:
+            L10n.format("Interface · %@", zh: "接口 · %@", action.interfaceName ?? L10n.tr("Unknown", zh: "未知"))
         case .simulateKeystroke:
-            "Simulate · \(shortcutTitle(modifiers: action.modifiers ?? [], key: action.key ?? ""))"
+            L10n.format("Simulate · %@", zh: "模拟 · %@", shortcutTitle(modifiers: action.modifiers ?? [], key: action.key ?? ""))
         }
     }
 
@@ -3025,7 +3136,7 @@ private final class HotkeyRecorderButton: NSButton {
         [String], String, Int?,
         @escaping @Sendable () -> Bool,
         @escaping @MainActor @Sendable (CommitResult) -> Void
-    ) -> Void = { _, _, _, _, finish in finish(.rejected("Unable to save this shortcut.")) }
+    ) -> Void = { _, _, _, _, finish in finish(.rejected(L10n.tr("Unable to save this shortcut.", zh: "无法保存该快捷键。"))) }
     private var commitPending = false
     private var commitToken = UUID()
     private var pendingCancellation: RecorderCommitCancellation?
@@ -3045,7 +3156,7 @@ private final class HotkeyRecorderButton: NSButton {
             case let .rejected(message): self.title = message; self.toolTip = message; NSSound.beep()
             }
         }
-        title = "Saving…"
+        title = L10n.tr("Saving…", zh: "正在保存…")
         onRecordAsync(modifiers, key, mouse, { cancellation.isCancelled }, finish)
     }
     private var binding: HotkeyBinding
@@ -3080,10 +3191,10 @@ private final class HotkeyRecorderButton: NSButton {
         guard !recording else { return }
         recording = true
         commitPending = false; commitToken = UUID()
-        title = "Press shortcut…"
+        title = L10n.tr("Press shortcut…", zh: "请按下快捷键…")
         toolTip = allowsMouseButton
-            ? "Press a modifier plus a key, or a mouse side button with optional modifiers. Escape cancels."
-            : "Press at least one modifier plus a key. Escape cancels."
+            ? L10n.tr("Press a modifier plus a key, or a mouse side button with optional modifiers. Escape cancels.", zh: "按下修饰键与按键组合，或鼠标侧键（可搭配修饰键）。按 Escape 取消。")
+            : L10n.tr("Press at least one modifier plus a key. Escape cancels.", zh: "请至少按下一个修饰键加一个按键。按 Escape 取消。")
         // Suspend the existing Carbon and mouse registrations before installing any recorder.
         // Otherwise the first candidate key can be dispatched to an old binding while capture
         // setup is still in progress.
@@ -3267,6 +3378,11 @@ private final class SettingsPageButton: NSButton {
 
     var isPageSelected = false {
         didSet { needsDisplay = true }
+    }
+
+    func updateTitle(_ title: String) {
+        pageTitle.stringValue = title
+        pageIcon.image?.accessibilityDescription = title
     }
 
     init(title: String, symbol: String, target: AnyObject?, action: Selector?) {
@@ -3602,15 +3718,24 @@ private final class FanCurveEditor: NSView {
         let requested = snapshot?.ruleReadings[rule.sensor].flatMap { rule.demand(at: $0) }
         let effective = snapshot?.acceptedDemands[rule.fan]
         let status: String
-        if !rule.enabled { status = "Disabled" }
-        else if requested == nil { status = "Awaiting sensor" }
-        else if snapshot?.controlEnabled != true { status = snapshot?.controlStatus ?? "Awaiting helper" }
-        else if let effective, let requested { status = effective > requested ? "Shadowed by a higher rule" : "Active" }
-        else { status = snapshot?.controlStatus ?? "Awaiting batch" }
-        statusCaption = "\(status) · Requested \(requested.map { String(format: "%.0f%%", $0) } ?? "—") · Effective \(effective.map { String(format: "%.0f%%", $0) } ?? "—")"
+        if !rule.enabled { status = L10n.tr("Disabled", zh: "已禁用") }
+        else if requested == nil { status = L10n.tr("Awaiting sensor", zh: "等待传感器") }
+        else if snapshot?.controlEnabled != true { status = snapshot?.controlStatus ?? L10n.tr("Awaiting helper", zh: "等待 Helper") }
+        else if let effective, let requested { status = effective > requested ? L10n.tr("Shadowed by a higher rule", zh: "被更高优先级规则覆盖") : L10n.tr("Active", zh: "运行中") }
+        else { status = snapshot?.controlStatus ?? L10n.tr("Awaiting batch", zh: "等待下发") }
+        statusCaption = L10n.format(
+            "%@ · Requested %@ · Effective %@",
+            zh: "%@ · 请求 %@ · 生效 %@",
+            status,
+            requested.map { String(format: "%.0f%%", $0) } ?? "—",
+            effective.map { String(format: "%.0f%%", $0) } ?? "—"
+        )
         // A drag shows the dragged point; the status caption returns on mouseUp.
         if !isDragging, caption.stringValue != statusCaption { caption.stringValue = statusCaption }
-        caption.toolTip = "Effective demand is the maximum across enabled rules for this fan. Accepted batch does not prove exclusive firmware ownership."
+        caption.toolTip = L10n.tr(
+            "Effective demand is the maximum across enabled rules for this fan. Accepted batch does not prove exclusive firmware ownership.",
+            zh: "生效值为该风扇所有已启用规则中的最大值。批次被接受不代表独占固件控制权。"
+        )
         let currentFan = snapshot?.fans.first { $0.id == rule.fan }
         if previousTemperature != snapshot?.ruleReadings[rule.sensor] || previousFan?.minimum != currentFan?.minimum || previousFan?.maximum != currentFan?.maximum { needsDisplay = true }
     }
@@ -3622,6 +3747,7 @@ private final class FanCurveEditor: NSView {
     private let fan = NSPopUpButton()
     private let caption = NSTextField(labelWithString: "")
     private let easing = NSPopUpButton()
+    private let deleteButton = NSButton(title: L10n.tr("Delete", zh: "删除"), target: nil, action: nil)
     init(rule: FanRule) {
         self.rule = rule
         super.init(frame: .zero)
@@ -3632,10 +3758,15 @@ private final class FanCurveEditor: NSView {
         for popup in [sensor, fan] { popup.target = self; popup.action = #selector(selectionChanged); addSubview(popup) }
         enabled.state = rule.enabled ? .on : .off; enabled.target = self; enabled.action = #selector(enableChanged)
         enabled.frame = NSRect(x: 450, y: 218, width: 42, height: 26); addSubview(enabled)
-        let delete = NSButton(title: "Delete", target: self, action: #selector(deleteRule))
-        delete.frame = NSRect(x: 585, y: 218, width: 80, height: 26); addSubview(delete)
+        deleteButton.target = self; deleteButton.action = #selector(deleteRule)
+        deleteButton.frame = NSRect(x: 585, y: 218, width: 80, height: 26); addSubview(deleteButton)
         addSubview(caption)
-        easing.addItems(withTitles: ["Linear", "Ease in", "Ease out", "Smooth"])
+        easing.addItems(withTitles: [
+            L10n.tr("Linear", zh: "线性"),
+            L10n.tr("Ease in", zh: "缓入"),
+            L10n.tr("Ease out", zh: "缓出"),
+            L10n.tr("Smooth", zh: "平滑")
+        ])
         easing.target = self; easing.action = #selector(easingChanged)
         addSubview(easing)
         easing.frame = NSRect(x: 320, y: 218, width: 120, height: 26)
@@ -3649,7 +3780,7 @@ private final class FanCurveEditor: NSView {
         super.layout()
         for control in [sensor, fan, easing] { var frame = control.frame; frame.origin.y = bounds.height - 32; control.frame = frame }
         enabled.setFrameOrigin(NSPoint(x: 450, y: bounds.height - 32))
-        for button in subviews.compactMap({ $0 as? NSButton }) where button.title == "Delete" { button.setFrameOrigin(NSPoint(x: bounds.width - 95, y: bounds.height - 32)) }
+        deleteButton.setFrameOrigin(NSPoint(x: bounds.width - 95, y: bounds.height - 32))
         caption.frame = NSRect(x: 48, y: bounds.height - 65, width: bounds.width - 65, height: 28)
     }
     required init?(coder: NSCoder) { nil }
@@ -3889,18 +4020,28 @@ final class FanRuntime: NSObject {
         lastMonitoringUpdate = nil
         filterSensors(); poll()
     }
-    private let showOther = NSButton(checkboxWithTitle: "Show Other sensors", target: nil, action: nil)
+    private let showOther = NSButton(checkboxWithTitle: L10n.tr("Show Other sensors", zh: "显示其他传感器"), target: nil, action: nil)
     private let sensorSearch = NSSearchField()
     @objc private func filterSensors() { if monitoringVisible, let snapshot = latestSnapshot { updateReadingCards(snapshot) }; poll() }
 
     private var readingCards: [String: NSTextField] = [:]
-    private let readings = NSTextField(wrappingLabelWithString: "Reading AppleSMC…")
-    private let state = NSTextField(wrappingLabelWithString: "Helper unavailable. macOS automatic control.")
+    private let readings = NSTextField(wrappingLabelWithString: L10n.tr("Reading AppleSMC…", zh: "正在读取 AppleSMC…"))
+    private let state = NSTextField(wrappingLabelWithString: L10n.tr("Helper unavailable. macOS automatic control.", zh: "Helper 不可用，当前由 macOS 自动控制。"))
     private let toggle = NSSwitch()
-    private let serviceStatus = NSTextField(wrappingLabelWithString: "Installed: checking · Running: checking · Authenticated: no")
+    private let serviceStatus = NSTextField(wrappingLabelWithString: L10n.tr("Installed: checking · Running: checking · Authenticated: no", zh: "已安装：检查中 · 运行中：检查中 · 已认证：否"))
     private var helperUpdateRequired = false
-    private let helperVersions = NSTextField(wrappingLabelWithString: "Bundled protocol v2 · Checking helper fingerprints…")
+    private let helperVersions = NSTextField(wrappingLabelWithString: L10n.tr("Bundled protocol v2 · Checking helper fingerprints…", zh: "内置协议 v2 · 正在校验 Helper 指纹…"))
     private var updateButton: NSButton?
+    private var installButton: NSButton?
+    private var uninstallButton: NSButton?
+    private var retryButton: NSButton?
+    private var permissionsLabel: NSTextField?
+    private var refreshRowLabel: NSTextField?
+    private var controlRowLabel: NSTextField?
+    private var enableRuleLabel: NSTextField?
+    private var helperCardHeader: NSTextField?
+    private var controlCardHeader: NSTextField?
+    private var monitoringCardHeader: NSTextField?
     private var managementBusy = false
     private var managementResult: String?
     private var managementButtons: [NSButton] = []
@@ -3934,44 +4075,56 @@ final class FanRuntime: NSObject {
         sensorSections.orientation = .vertical; sensorSections.alignment = .leading
         sensorSections.translatesAutoresizingMaskIntoConstraints = false
         readings.isSelectable = true
-        let permissions = NSTextField(wrappingLabelWithString: "App updates include a new bundled helper. Update, reinstall, or uninstall below; only these buttons request administrator authorization. Accessibility permission does not grant fan access.")
+        let permissions = NSTextField(wrappingLabelWithString: L10n.tr(
+            "App updates include a new bundled helper. Update, reinstall, or uninstall below; only these buttons request administrator authorization. Accessibility permission does not grant fan access.",
+            zh: "应用更新会包含新的内置 Helper。可在下方更新、重装或卸载，仅这些按钮会请求管理员授权。辅助功能权限不包含风扇控制权限。"
+        ))
         permissions.font = .systemFont(ofSize: 11)
-        let setup = NSButton(title: "Install helper…", target: self, action: #selector(installHelper))
-        let reinstall = NSButton(title: "Reinstall…", target: self, action: #selector(reinstallHelper))
+        permissionsLabel = permissions
+        let setup = NSButton(title: L10n.tr("Install helper…", zh: "安装 Helper…"), target: self, action: #selector(installHelper))
+        let reinstall = NSButton(title: L10n.tr("Reinstall…", zh: "重新安装…"), target: self, action: #selector(reinstallHelper))
+        installButton = setup
         updateButton = reinstall
-        let uninstall = NSButton(title: "Uninstall…", target: self, action: #selector(uninstallHelper))
+        let uninstall = NSButton(title: L10n.tr("Uninstall…", zh: "卸载…"), target: self, action: #selector(uninstallHelper))
+        uninstallButton = uninstall
         managementButtons = [setup, reinstall, uninstall]
-        let retry = NSButton(title: "Check helper again", target: self, action: #selector(retryHelper))
+        let retry = NSButton(title: L10n.tr("Check helper again", zh: "重新检查 Helper"), target: self, action: #selector(retryHelper))
+        retryButton = retry
         let actions = NSStackView(views: [setup, reinstall, uninstall, retry])
         actions.orientation = .horizontal
         showOther.target = self; showOther.action = #selector(filterSensors)
-        sensorSearch.placeholderString = "Search sensors, raw IDs, or sources"
+        sensorSearch.placeholderString = L10n.tr("Search sensors, raw IDs, or sources", zh: "搜索传感器、原始 ID 或来源")
         sensorSearch.target = self; sensorSearch.action = #selector(filterSensors)
         sensorSearch.sendsSearchStringImmediately = true
         sensorSearch.widthAnchor.constraint(equalToConstant: 400).isActive = true
         for seconds in [1, 2, 5, 10] {
-            refreshIntervalPicker.addItem(withTitle: "Every \(seconds) s")
+            refreshIntervalPicker.addItem(withTitle: L10n.format("Every %d s", zh: "每 %d 秒", seconds))
             refreshIntervalPicker.lastItem?.tag = seconds
         }
         refreshIntervalPicker.selectItem(withTag: Int(monitoringInterval))
         refreshIntervalPicker.target = self
         refreshIntervalPicker.action = #selector(changeRefreshInterval)
-        refreshIntervalPicker.setAccessibilityLabel("Monitoring refresh interval")
-        let refreshRow = NSStackView(views: [NSTextField(labelWithString: "Monitoring refresh"), refreshIntervalPicker])
+        refreshIntervalPicker.setAccessibilityLabel(L10n.tr("Monitoring refresh interval", zh: "监控刷新间隔"))
+        let refreshLabel = NSTextField(labelWithString: L10n.tr("Monitoring refresh", zh: "监控刷新频率"))
+        refreshRowLabel = refreshLabel
+        let refreshRow = NSStackView(views: [refreshLabel, refreshIntervalPicker])
         for seconds in [1, 2] {
-            controlIntervalPicker.addItem(withTitle: "Every \(seconds) s")
+            controlIntervalPicker.addItem(withTitle: L10n.format("Every %d s", zh: "每 %d 秒", seconds))
             controlIntervalPicker.lastItem?.tag = seconds
         }
         controlIntervalPicker.selectItem(withTag: Int(controlInterval))
         controlIntervalPicker.target = self
         controlIntervalPicker.action = #selector(changeControlInterval)
-        controlIntervalPicker.setAccessibilityLabel("Background control sampling interval")
-        controlIntervalPicker.toolTip = "Used while enabled rules run. Visible monitoring may require faster sampling."
-        let controlRow = NSStackView(views: [NSTextField(labelWithString: "Background control sampling"), controlIntervalPicker])
+        controlIntervalPicker.setAccessibilityLabel(L10n.tr("Background control sampling interval", zh: "后台控制采样间隔"))
+        controlIntervalPicker.toolTip = L10n.tr("Used while enabled rules run. Visible monitoring may require faster sampling.", zh: "在启用规则运行时生效；查看监控页面时可能需要更快采样。")
+        let controlLabel = NSTextField(labelWithString: L10n.tr("Background control sampling", zh: "后台控制采样"))
+        controlRowLabel = controlLabel
+        let controlRow = NSStackView(views: [controlLabel, controlIntervalPicker])
         let filters = NSStackView(views: [showOther, sensorSearch])
         toggle.controlSize = .small
-        toggle.setAccessibilityLabel("Enable Rules")
-        let enableLabel = NSTextField(labelWithString: "Enable Rules")
+        toggle.setAccessibilityLabel(L10n.tr("Enable Rules", zh: "启用规则"))
+        let enableLabel = NSTextField(labelWithString: L10n.tr("Enable Rules", zh: "启用风扇规则"))
+        enableRuleLabel = enableLabel
         enableLabel.font = .systemFont(ofSize: 13)
         let enableSpacer = NSView()
         enableSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -3985,9 +4138,12 @@ final class FanRuntime: NSObject {
         for control in [setup, reinstall, uninstall, retry] { control.controlSize = .small; control.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small)) }
         for popup in [refreshIntervalPicker, controlIntervalPicker] { popup.controlSize = .small; popup.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small)) }
 
-        let helperCard = Self.card(header: "Helper", views: [serviceStatus, helperVersions, actions, permissions], fullWidth: [serviceStatus, helperVersions, permissions])
-        let controlCard = Self.card(header: "Automatic control", views: [enableRow, controlRow, state], fullWidth: [enableRow, state])
-        let monitoringCard = Self.card(header: "Monitoring", views: [refreshRow, readings, fanCards, filters, sensorSections], fullWidth: [readings, fanCards, sensorSections])
+        let (helperCard, helperHeader) = Self.card(header: L10n.tr("Helper", zh: "Helper 服务"), views: [serviceStatus, helperVersions, actions, permissions], fullWidth: [serviceStatus, helperVersions, permissions])
+        let (controlCard, controlHeader) = Self.card(header: L10n.tr("Automatic control", zh: "自动控制"), views: [enableRow, controlRow, state], fullWidth: [enableRow, state])
+        let (monitoringCard, monitoringHeader) = Self.card(header: L10n.tr("Monitoring", zh: "实时监控"), views: [refreshRow, readings, fanCards, filters, sensorSections], fullWidth: [readings, fanCards, sensorSections])
+        helperCardHeader = helperHeader
+        controlCardHeader = controlHeader
+        monitoringCardHeader = monitoringHeader
         let stack = NSStackView(views: [helperCard, controlCard, monitoringCard])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false; monitoringView.addSubview(stack)
@@ -4001,8 +4157,36 @@ final class FanRuntime: NSObject {
         onEnabledChange?(toggle.state == .on)
     }
 
+    func refreshLocalizedStrings() {
+        showOther.title = L10n.tr("Show Other sensors", zh: "显示其他传感器")
+        sensorSearch.placeholderString = L10n.tr("Search sensors, raw IDs, or sources", zh: "搜索传感器、原始 ID 或来源")
+        installButton?.title = L10n.tr("Install helper…", zh: "安装 Helper…")
+        updateButton?.title = helperUpdateRequired ? L10n.tr("Update helper…", zh: "更新 Helper…") : L10n.tr("Reinstall…", zh: "重新安装…")
+        uninstallButton?.title = L10n.tr("Uninstall…", zh: "卸载…")
+        retryButton?.title = L10n.tr("Check helper again", zh: "重新检查 Helper")
+        permissionsLabel?.stringValue = L10n.tr(
+            "App updates include a new bundled helper. Update, reinstall, or uninstall below; only these buttons request administrator authorization. Accessibility permission does not grant fan access.",
+            zh: "应用更新会包含新的内置 Helper。可在下方更新、重装或卸载，仅这些按钮会请求管理员授权。辅助功能权限不包含风扇控制权限。"
+        )
+        refreshRowLabel?.stringValue = L10n.tr("Monitoring refresh", zh: "监控刷新频率")
+        controlRowLabel?.stringValue = L10n.tr("Background control sampling", zh: "后台控制采样")
+        enableRuleLabel?.stringValue = L10n.tr("Enable Rules", zh: "启用风扇规则")
+        helperCardHeader?.stringValue = L10n.tr("Helper", zh: "Helper 服务")
+        controlCardHeader?.stringValue = L10n.tr("Automatic control", zh: "自动控制")
+        monitoringCardHeader?.stringValue = L10n.tr("Monitoring", zh: "实时监控")
+        for item in refreshIntervalPicker.itemArray {
+            item.title = L10n.format("Every %d s", zh: "每 %d 秒", item.tag)
+        }
+        for item in controlIntervalPicker.itemArray {
+            item.title = L10n.format("Every %d s", zh: "每 %d 秒", item.tag)
+        }
+        if let snapshot = latestSnapshot {
+            updateReadingCards(snapshot)
+        }
+    }
+
     /// One Settings card: a section header followed by vertically stacked content.
-    private static func card(header: String, views: [NSView], fullWidth: [NSView]) -> NSView {
+    private static func card(header: String, views: [NSView], fullWidth: [NSView]) -> (NSView, NSTextField) {
         let title = NSTextField(labelWithString: header)
         title.font = .systemFont(ofSize: 12, weight: .semibold)
         title.textColor = .secondaryLabelColor
@@ -4022,7 +4206,7 @@ final class FanRuntime: NSObject {
             view.translatesAutoresizingMaskIntoConstraints = false
             view.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         }
-        return card
+        return (card, title)
     }
     private func restore() {
         acceptedDemands = [:]; batchStatus = "Automatic restoration requested"
@@ -4071,7 +4255,7 @@ final class FanRuntime: NSObject {
             DispatchQueue.main.async {
                 guard let self, self.connectionGeneration == generation else { return }
                 self.helperUpdateRequired = update
-                self.updateButton?.title = update ? "Update helper…" : "Reinstall…"
+                self.updateButton?.title = update ? L10n.tr("Update helper…", zh: "更新 Helper…") : L10n.tr("Reinstall…", zh: "重新安装…")
                 self.helperVersions.stringValue = "Installed: \(installedHash.map { String($0.prefix(12)) } ?? "missing / unverified") · Bundled v2: \(bundledHash.map { String($0.prefix(12)) } ?? "unverified") (CDHash)"
                 self.serviceStatus.stringValue = "Installed: \(status == nil ? "verified" : "unavailable or unsafe") · \(running) · Authenticated: no"
                 self.toggle.isEnabled = true
@@ -4104,7 +4288,7 @@ final class FanRuntime: NSObject {
             guard let self, self.connectionGeneration == generation else { return }
             self.handshakeGeneration = generation
             self.helperUpdateRequired = self.helperUpdateRequired || FanHelperUpdatePolicy.needsUpdate(installedHash: "matched", bundledHash: "matched", runningStatus: response)
-            self.updateButton?.title = self.helperUpdateRequired ? "Update helper…" : "Reinstall…"
+            self.updateButton?.title = self.helperUpdateRequired ? L10n.tr("Update helper…", zh: "更新 Helper…") : L10n.tr("Reinstall…", zh: "重新安装…")
             self.verified = response == FanHelperUpdatePolicy.protocolStatus && !self.helperUpdateRequired
             self.toggle.isEnabled = true
             self.applying = self.settings.enabled
@@ -4151,10 +4335,24 @@ final class FanRuntime: NSObject {
     private func publishUnavailable() { if monitoringVisible { onSnapshot?(nil) } }
     private var polling = false
     private func updateReadingCards(_ snapshot: FanSnapshot) {
-        let summary = snapshot.fans.isEmpty ? "No fans detected" : "Live monitoring"
+        let summary = snapshot.fans.isEmpty
+            ? L10n.tr("No fans detected", zh: "未检测到风扇")
+            : L10n.tr("Live monitoring", zh: "实时监控")
         if readings.stringValue != summary { readings.stringValue = summary }
         var values: [(String, String)] = snapshot.fans.map { fan in
-            ("fan:\(fan.id)", "\(fan.name ?? "Fan \(fan.id)") · Actual \(Int(fan.current)) RPM · Target \(fan.target.map { String(Int($0)) } ?? "—") RPM\nMin \(Int(fan.minimum)) · Max \(Int(fan.maximum)) RPM · Mode readback: \(fan.manual.map { $0 ? "Manual" : "Automatic" } ?? "Unavailable")")
+            let fanName = fan.name ?? L10n.format("Fan %d", zh: "风扇 %d", fan.id)
+            let modeText = fan.manual.map { $0 ? L10n.tr("Manual", zh: "手动") : L10n.tr("Automatic", zh: "自动") } ?? L10n.tr("Unavailable", zh: "不可用")
+            let text = L10n.format(
+                "%@ · Actual %d RPM · Target %@ RPM\nMin %d · Max %d RPM · Mode readback: %@",
+                zh: "%@ · 当前 %d RPM · 目标 %@ RPM\n最低 %d · 最高 %d RPM · 模式回读：%@",
+                fanName,
+                Int(fan.current),
+                fan.target.map { String(Int($0)) } ?? "—",
+                Int(fan.minimum),
+                Int(fan.maximum),
+                modeText
+            )
+            return ("fan:\(fan.id)", text)
         }
         for area in Set(snapshot.descriptors.values.map(\.area)).union(["Aggregates"]).sorted() where areaCards[area] == nil {
             let button = NSButton(checkboxWithTitle: area, target: self, action: #selector(toggleArea(_:)))

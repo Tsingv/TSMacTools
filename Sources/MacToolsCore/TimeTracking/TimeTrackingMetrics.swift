@@ -76,11 +76,11 @@ public struct FocusScore: Sendable, Equatable, Codable {
 
     public static func label(for value: Int) -> String {
         switch value {
-        case 96...: "Very High"
-        case 81...: "High"
-        case 61...: "OK"
-        case 41...: "Low"
-        default: "Very Low"
+        case 96...: L10n.tr("Very High", zh: "极高")
+        case 81...: L10n.tr("High", zh: "高")
+        case 61...: L10n.tr("OK", zh: "良好")
+        case 41...: L10n.tr("Low", zh: "较低")
+        default: L10n.tr("Very Low", zh: "极低")
         }
     }
 

@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import CoreServices
+import MacToolsCore
 
 struct MenuBarApplicationItem: Sendable {
     let localizedName: String
@@ -19,17 +20,37 @@ enum MenuBarVisibilityError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unsupportedSystem:
-            "The application menu bar visibility controls require macOS 26 or later."
+            L10n.tr(
+                "The application menu bar visibility controls require macOS 26 or later.",
+                zh: "菜单栏图标可见性控制需要 macOS 26 或更高版本。"
+            )
         case .accessibilityPermissionRequired:
-            "Accessibility permission is required to operate the matching switch in System Settings."
+            L10n.tr(
+                "Accessibility permission is required to operate the matching switch in System Settings.",
+                zh: "需要辅助功能权限才能控制系统设置中的对应开关。"
+            )
         case .systemSettingsUnavailable:
-            "System Settings could not be opened."
+            L10n.tr(
+                "System Settings could not be opened.",
+                zh: "无法打开系统设置。"
+            )
         case .applicationListUnavailable:
-            "The application controls in System Settings > Menu Bar are not available."
+            L10n.tr(
+                "The application controls in System Settings > Menu Bar are not available.",
+                zh: "无法获取“系统设置 ▸ 菜单栏”中的应用开关列表。"
+            )
         case let .applicationControlNotFound(name):
-            "The ‘Allow in the Menu Bar’ switch for \(name) could not be found in System Settings."
+            L10n.format(
+                "The ‘Allow in the Menu Bar’ switch for %@ could not be found in System Settings.",
+                zh: "在系统设置中未找到“%@”的“允许在菜单栏中显示”开关。",
+                name
+            )
         case let .systemSettingsRejectedAction(name):
-            "System Settings did not change the menu bar visibility for \(name)."
+            L10n.format(
+                "System Settings did not change the menu bar visibility for %@.",
+                zh: "系统设置未能更改“%@”的菜单栏可见性。",
+                name
+            )
         }
     }
 }
@@ -660,7 +681,7 @@ final class MenuBarVisibilityMenuController: NSObject, NSMenuDelegate {
     private var cachedApplications: [MenuBarApplicationItem] = []
     private var pendingApplicationNames = Set<String>()
     private var isLoading = false
-    let menu = NSMenu(title: "Menu Bar Icons")
+    let menu = NSMenu(title: L10n.tr("Menu Bar Icons", zh: "菜单栏图标"))
 
     init(errorHandler: @escaping (Error) -> Void) {
         self.errorHandler = errorHandler
@@ -697,7 +718,7 @@ final class MenuBarVisibilityMenuController: NSObject, NSMenuDelegate {
     private func rebuildMenu() {
         menu.removeAllItems()
         if cachedApplications.isEmpty {
-            addUnavailableItem(title: isLoading ? "Loading…" : "Loading Applications…")
+            addUnavailableItem(title: isLoading ? L10n.tr("Loading…", zh: "正在加载…") : L10n.tr("Loading Applications…", zh: "正在加载应用…"))
             return
         }
         for application in cachedApplications {

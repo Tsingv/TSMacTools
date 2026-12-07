@@ -55,11 +55,19 @@ public struct AccessibilityPermissionClient: SystemPermissionChecking {
 }
 
 public enum ScreenRecordingPermission {
-    public static let authorizationGuidance =
-        "Click Allow on the system prompt if it appears. Otherwise enable TSMacTools in System Settings ▸ Privacy & Security ▸ Screen Recording, then relaunch the app."
+    public static var authorizationGuidance: String {
+        L10n.tr(
+            "Click Allow on the system prompt if it appears. Otherwise enable TSMacTools in System Settings ▸ Privacy & Security ▸ Screen Recording, then relaunch the app.",
+            zh: "如果出现系统授权提示，请点击“允许”；否则请在“系统设置 ▸ 隐私与安全性 ▸ 屏幕录制”中启用 TSMacTools，然后重新启动应用。"
+        )
+    }
 
-    public static let microphoneGuidance =
-        "macOS only lists TSMacTools under Microphone after the system Allow dialog. The app cannot be added manually. If Request Access opens Settings but the list has no TSMacTools entry, fully quit the app, run `tccutil reset Microphone local.clearain.MacTools`, relaunch, then click Request Access again and choose Allow on the dialog."
+    public static var microphoneGuidance: String {
+        L10n.tr(
+            "macOS only lists TSMacTools under Microphone after the system Allow dialog. The app cannot be added manually. If Request Access opens Settings but the list has no TSMacTools entry, fully quit the app, run `tccutil reset Microphone local.clearain.MacTools`, relaunch, then click Request Access again and choose Allow on the dialog.",
+            zh: "只有在系统弹出麦克风授权对话框后，macOS 才会在“麦克风”列表中显示 TSMacTools，无法手动添加。如果打开设置后列表中没有 TSMacTools，请完全退出应用，在终端执行 `tccutil reset Microphone local.clearain.MacTools` 后重启，再点击“请求权限…”并选择“允许”。"
+        )
+    }
 
     public static func status() -> SystemPermissionStatus {
         CGPreflightScreenCaptureAccess() ? .granted : .missing

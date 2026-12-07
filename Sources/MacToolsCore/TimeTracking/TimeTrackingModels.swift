@@ -66,8 +66,42 @@ public struct CategoryDefinition: Hashable, Sendable, Identifiable, Codable {
     public var hint: String
 
     public var id: String { key }
-    public var displayName: String { name }
+    public var displayName: String {
+        Self.localizedName(forKey: key, fallback: name)
+    }
     public var isDistracting: Bool { blockInFocus }
+
+    public static func localizedName(forKey key: String, fallback: String) -> String {
+        switch key {
+        case "code": L10n.tr("Code", zh: "编码")
+        case "design": L10n.tr("Design", zh: "设计")
+        case "writing": L10n.tr("Writing", zh: "写作")
+        case "documenting": L10n.tr("Documenting", zh: "文档")
+        case "research": L10n.tr("Research", zh: "研究")
+        case "learning": L10n.tr("Learning", zh: "学习")
+        case "product": L10n.tr("Product", zh: "产品")
+        case "productivity": L10n.tr("Productivity", zh: "效率工具")
+        case "admin": L10n.tr("Admin", zh: "行政事务")
+        case "finance": L10n.tr("Finance", zh: "财务")
+        case "marketing": L10n.tr("Marketing", zh: "市场营销")
+        case "sales": L10n.tr("Sales", zh: "销售")
+        case "customer_support": L10n.tr("Customer Support", zh: "客户支持")
+        case "email": L10n.tr("Email", zh: "邮件")
+        case "messaging": L10n.tr("Messaging", zh: "即时通讯")
+        case "meetings": L10n.tr("Meetings", zh: "会议")
+        case "video_conferencing": L10n.tr("Video Conferencing", zh: "视频会议")
+        case "browsing": L10n.tr("Browsing", zh: "网页浏览")
+        case "utility": L10n.tr("Utility", zh: "系统工具")
+        case "entertainment": L10n.tr("Entertainment", zh: "娱乐")
+        case "gaming": L10n.tr("Gaming", zh: "游戏")
+        case "shopping": L10n.tr("Shopping", zh: "购物")
+        case "social_media": L10n.tr("Social Media", zh: "社交媒体")
+        case "personal": L10n.tr("Personal", zh: "个人事务")
+        case "miscellaneous": L10n.tr("Miscellaneous", zh: "其他")
+        case uncategorizedKey: L10n.tr("Uncategorized", zh: "未分类")
+        default: fallback
+        }
+    }
 
     public init(
         key: String,
@@ -149,11 +183,11 @@ public enum SessionKind: String, Codable, Sendable, CaseIterable, Identifiable {
 
     public var title: String {
         switch self {
-        case .focus: "Focus"
-        case .meeting: "Meeting"
-        case .breakTime: "Break"
-        case .pomodoro: "Pomodoro"
-        case .timer: "Timer"
+        case .focus: L10n.tr("Focus", zh: "专注")
+        case .meeting: L10n.tr("Meeting", zh: "会议")
+        case .breakTime: L10n.tr("Break", zh: "休息")
+        case .pomodoro: L10n.tr("Pomodoro", zh: "番茄钟")
+        case .timer: L10n.tr("Timer", zh: "计时器")
         }
     }
 
@@ -184,9 +218,9 @@ public enum TrackingModelProvider: String, Codable, Sendable, CaseIterable, Iden
 
     public var title: String {
         switch self {
-        case .rulesOnly: "Rules & Heuristics Only"
-        case .appleIntelligence: "Apple Intelligence (On-Device)"
-        case .openAICompatible: "OpenAI-Compatible API"
+        case .rulesOnly: L10n.tr("Rules & Heuristics Only", zh: "仅使用规则与启发式")
+        case .appleIntelligence: L10n.tr("Apple Intelligence (On-Device)", zh: "Apple Intelligence（端侧）")
+        case .openAICompatible: L10n.tr("OpenAI-Compatible API", zh: "OpenAI 兼容 API")
         }
     }
 }
@@ -199,8 +233,8 @@ public enum DistractionBlockerStyle: String, Codable, Sendable, CaseIterable, Id
 
     public var title: String {
         switch self {
-        case .overlay: "Full-screen overlay"
-        case .notification: "Notification"
+        case .overlay: L10n.tr("Full-screen overlay", zh: "全屏遮罩提醒")
+        case .notification: L10n.tr("Notification", zh: "系统通知")
         }
     }
 }

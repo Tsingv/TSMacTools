@@ -204,14 +204,14 @@ final class ClipboardHistoryController: NSObject, NSTableViewDataSource, NSTable
         panel.isReleasedWhenClosed = false
 
         let search = NSSearchField()
-        search.placeholderString = "Search clipboard"
+        search.placeholderString = L10n.tr("Search clipboard", zh: "搜索剪贴板历史")
         search.delegate = self
         search.translatesAutoresizingMaskIntoConstraints = false
         searchField = search
 
         let table = NSTableView()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
-        column.title = "History"
+        column.title = L10n.tr("History", zh: "历史记录")
         table.addTableColumn(column)
         table.headerView = nil
         table.rowHeight = 28
@@ -428,13 +428,17 @@ final class ClipboardHistoryController: NSObject, NSTableViewDataSource, NSTable
     }
 
     private func reloadVisible() {
+        searchField?.placeholderString = L10n.tr("Search clipboard", zh: "搜索剪贴板历史")
         visible = store.filtered(query: query)
         table?.reloadData()
         if !visible.isEmpty {
             table?.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         }
         footer?.stringValue = settings.showFooter
-            ? "\u{21B5} copy   \u{2325}\u{21B5} paste   \u{2325}\u{21E7}\u{21B5} plain   \u{2325}P pin   \u{2325}\u{232B} delete"
+            ? L10n.tr(
+                "\u{21B5} copy   \u{2325}\u{21B5} paste   \u{2325}\u{21E7}\u{21B5} plain   \u{2325}P pin   \u{2325}\u{232B} delete",
+                zh: "\u{21B5} 复制   \u{2325}\u{21B5} 粘贴   \u{2325}\u{21E7}\u{21B5} 纯文本   \u{2325}P 固定   \u{2325}\u{232B} 删除"
+            )
             : ""
         footer?.isHidden = !settings.showFooter
     }
